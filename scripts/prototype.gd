@@ -101,12 +101,23 @@ var base_plate_mat: StandardMaterial3D
 static var history: Array[String] = []
 const HUD_HISTORY := 20 # how many of the last actions the HUD shows
 
+# Snapshots taken before every move, Ctrl+Z reloads the scene and applies the last one.
+# Static so undo also works after falling, which reloads the scene.
+static var undo_stack: Array[Dictionary] = []
+static var pending_restore := {}
+# Face keys of fragile tiles broken so far, needed to rebuild the level on undo
+var broken: Array[Vector3i] = []
+
 
 func _ready() -> void:
 	build_visuals()
 	build_level()
-	var p := add_piece(start_cells, start_gravity, pick_forward(Vector3i(1, 0, 0), start_gravity))
-	set_active(p)
+	if pending_restore.is_empty():
+		var p := add_piece(start_cells, start_gravity, pick_forward(Vector3i(1, 0, 0), start_gravity))
+		set_active(p)
+	else:
+		apply_snapshot(pending_restore)
+		pending_restore = {}
 	refresh_world()
 	cam.global_transform = camera_target_transform()
 
@@ -553,6 +564,7 @@ func break_face(k: Vector3i) -> void:
 	else:
 		faces.erase(k)
 	(f["grid"] as GridMap).set_cell_item(c, GridMap.INVALID_CELL_ITEM)
+	broken.append(k)
 
 
 # Replaces the full block with two small cubes standing on the group's Split A and Split B tiles
@@ -637,6 +649,42 @@ func restart(reason := "R") -> void:
 	get_tree().reload_current_scene()
 
 
+# ---------------------------------------------------------------- undo
+
+# Everything a move can change: pieces, broken tiles and bridge states
+func take_snapshot() -> Dictionary:
+	var ps := []
+	for p in pieces:
+		ps.append({ "cells": p.cells.duplicate(), "gravity": p.gravity, "forward": p.forward })
+	var on := {}
+	for gm in groups:
+		on[gm.name] = groups[gm]["on"]
+	return { "pieces": ps, "active": pieces.find(active), "broken": broken.duplicate(), "on": on }
+
+
+# Called on a freshly loaded scene, before refresh_world
+func apply_snapshot(s: Dictionary) -> void:
+	for k in s["broken"]:
+		if faces.has(k):
+			break_face(k)
+	for gm in groups:
+		if s["on"].has(gm.name):
+			groups[gm]["on"] = s["on"][gm.name]
+	for d in s["pieces"]:
+		var cs: Array[Vector3i] = []
+		cs.assign(d["cells"])
+		add_piece(cs, d["gravity"], d["forward"])
+	set_active(pieces[clampi(s["active"], 0, pieces.size() - 1)])
+
+
+func undo() -> void:
+	if undo_stack.is_empty():
+		return
+	log_action("undo")
+	pending_restore = undo_stack.pop_back()
+	get_tree().reload_current_scene()
+
+
 func is_busy() -> bool:
 	if game_over:
 		return true
@@ -706,6 +754,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			if msg.text == "Stanje kopirano":
 				msg.text = "")
 		return
+	# Works during a fall too, so the move that dropped the block can be taken back
+	if key.keycode == KEY_Z and key.ctrl_pressed:
+		undo()
+		return
 	if is_busy():
 		return
 
@@ -718,6 +770,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var up := Vector3(-active.gravity)
 	var f := Vector3(active.forward)
 	var right := f.cross(up)
+	var before := take_snapshot()
 	match key.keycode:
 		KEY_W, KEY_UP:
 			try_move(active, Vector3i(f.round()))
@@ -737,6 +790,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_2:
 			allow_edge_wrap = not allow_edge_wrap
 			log_action("ivica:" + on_off(allow_edge_wrap))
+	# Only moves that changed something are undoable, a move against a wall is not
+	if key.keycode not in [KEY_Q, KEY_E] and (is_busy() or take_snapshot() != before):
+		undo_stack.append(before)
 	update_hud()
 
 
@@ -802,7 +858,7 @@ func update_hud() -> void:
 	var piece_info := ""
 	if pieces.size() > 1:
 		piece_info = "\nSpace - promena kocke (%d/%d)" % [pieces.find(active) + 1, pieces.size()]
-	hud.text = "WASD / strelice - kotrljanje\nQ / E - okretanje kamere\nR - restart, C - kopiraj stanje%s\n1 - lepljenje za zid: %s\n2 - prelazak preko ivice: %s\n\n%s" % [
+	hud.text = "WASD / strelice - kotrljanje\nQ / E - okretanje kamere\nR - restart, Ctrl+Z - korak nazad, C - kopiraj stanje%s\n1 - lepljenje za zid: %s\n2 - prelazak preko ivice: %s\n\n%s" % [
 		piece_info,
 		on_off(allow_wall_climb),
 		on_off(allow_edge_wrap),
