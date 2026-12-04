@@ -1,0 +1,11 @@
+[gd_scene format=3 uid="uid://bmrlt8bulcbm0"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_v64f5"]
+albedo_color = Color(0.5019608, 0.5294118, 0.5882353, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_bk0gq"]
+material = SubResource("StandardMaterial3D_v64f5")
+size = Vector3(0.98, 0.2, 0.98)
+
+[node name="Tile" type="MeshInstance3D" unique_id=1557493476]
+mesh = SubResource("BoxMesh_bk0gq")
