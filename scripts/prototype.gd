@@ -1,144 +1,40 @@
 extends Node3D
 
 # Rolling block prototype with switchable gravity, switches, bridges and splitting.
-#
-# Level: every GridMap under this node is read. Static tiles usually go in "Level".
-# Linking: switches, bridges and split tiles are linked by being painted in the
-# same GridMap (a link group, see scripts/link_group.gd). All soft and heavy switches
-# of a group control all bridges of that group, signal switches hold them while a
-# small cube rests on them, and a split switch sends the halves to the Split A and
-# Split B tiles of its group. Every GridMap uses centered cells and sits at
-# (-0.5, -0.5, -0.5), so cell c is centered at c and matches the editor grid.
-# Duplicate an existing group (Ctrl+D) to keep that offset.
-#
-# Grid convention: pieces occupy unit cells (cell c is the cube centered at c).
-# Tiles are thin plates lying on the faces between cells, so only the surfaces
-# a designer places are walkable. A face is keyed by its doubled center
-# 2 * c + n, where n is the unit normal pointing from cell c to the face.
-# The same face seen from the neighbor cell gives the same key, so plates are two sided.
+# This script holds the game rules: moving, falling, splitting, merging and winning.
+# The level layout lives in World (scripts/world.gd), pieces draw and animate
+# themselves (scripts/piece.gd).
 # A piece is either the full block (two cells) or a small cube after a split (one cell),
 # and every piece has its own gravity.
+
+signal status_changed(piece_index: int, piece_count: int, wall_climb: bool, edge_wrap: bool, gravity: Vector3i)
+signal won
 
 const ROLL_TIME := 0.18
 const FALL_STEP_TIME := 0.05
 const MAX_FALL := 25
+const PIECE_SCENE := preload("res://scenes/piece.tscn")
 
 # Toggle the two sticking rules to compare how they feel
 @export var allow_wall_climb := true # rolling into a wall sticks the block to it
 @export var allow_edge_wrap := true  # rolling off an edge wraps onto the side face below
 
-signal status_changed(piece_index: int, piece_count: int, wall_climb: bool, edge_wrap: bool, gravity: Vector3i)
-signal won
-
-# face key -> { "item": int, "grid": GridMap, "cell": Vector3i }
-var faces := {}
-# cell -> { "item": int, "grid": GridMap } for cubes, pieces can never enter these cells
-var solid := {}
-# GridMap -> { "mode", "on", "bridges", "signals", "targets" }
-var groups := {}
-
-var start_cells: Array[Vector3i] = [Vector3i(1, 1, 2), Vector3i(1, 2, 2)]
-var start_gravity := Vector3i(0, -1, 0)
-
 var pieces: Array[Piece] = []
 var active: Piece
 var game_over := false
 
+@onready var world: World = $Level
 @onready var cam: FollowCamera = $Camera
 @onready var pieces_root: Node3D = $Pieces
 
-const PIECE_SCENE := preload("res://scenes/piece.tscn")
-
-var base_plate_mesh: BoxMesh
-var base_plate_mat: StandardMaterial3D
-
 
 func _ready() -> void:
-	build_visuals()
-	build_level()
-	var p := add_piece(start_cells, start_gravity, GridMath.pick_forward(Vector3i(1, 0, 0), start_gravity))
+	# World has already read its GridMaps, children are ready before their parent
+	var g := world.start_gravity
+	var p := add_piece(world.start_cells, g, GridMath.pick_forward(Vector3i(1, 0, 0), g))
 	set_active(p)
 	refresh_world()
 	cam.snap_to_target()
-
-
-# ---------------------------------------------------------------- level
-
-func build_level() -> void:
-	for node in find_children("*", "GridMap"):
-		var gm := node as GridMap
-		var g := {
-			"mode": LinkGroup.Mode.TOGGLE,
-			"on": false,
-			"bridges": [], # [{ "cell", "ori", "key" }]
-			"signals": [], # face keys
-			"targets": {}, # "A" / "B" -> [cell, normal]
-		}
-		# Settings exported by scripts/link_group.gd, plain GridMaps use the defaults
-		var mode = gm.get("mode")
-		if mode != null:
-			g["mode"] = mode
-		var start_active = gm.get("bridges_start_active")
-		if start_active != null:
-			g["on"] = start_active
-		groups[gm] = g
-
-		for c in gm.get_used_cells():
-			var item := gm.get_cell_item(c)
-			var ori := gm.get_cell_item_orientation(c)
-			var ob := gm.get_basis_with_orthogonal_index(ori)
-			# Plates lie on the bottom face of their cell, the orientation moves them to another face
-			var n := Vector3i((ob * Vector3.DOWN).round())
-			var k := GridMath.face_key(c, n)
-			match item:
-				Tiles.CUBE, Tiles.FRAGILE_CUBE:
-					# A cube fills its cell and all six of its faces are walkable
-					solid[c] = { "item": item, "grid": gm }
-					for d in GridMath.DIRS:
-						var dk := GridMath.face_key(c, d)
-						if not faces.has(dk):
-							faces[dk] = { "item": item, "grid": gm, "cell": c }
-				Tiles.BRIDGE:
-					# Bridge faces are added and removed by update_bridges
-					g["bridges"].append({ "cell": c, "ori": ori, "key": k })
-				_:
-					# A plate overrides a cube face it lies on (so a goal plate on a cube works)
-					faces[k] = { "item": item, "grid": gm, "cell": c }
-					match item:
-						Tiles.START:
-							# The block starts standing on the start plate, gravity points into the plate
-							start_cells = [c, c - n]
-							start_gravity = n
-						Tiles.SIGNAL:
-							g["signals"].append(k)
-						Tiles.TARGET_A:
-							g["targets"]["A"] = [c, n]
-						Tiles.TARGET_B:
-							g["targets"]["B"] = [c, n]
-					if item in [Tiles.SOFT, Tiles.HEAVY, Tiles.SIGNAL, Tiles.SPLIT]:
-						add_base_plate(c, ob)
-
-
-# Switch meshes are only symbols, this draws a normal plate under them at runtime
-func add_base_plate(c: Vector3i, ob: Basis) -> void:
-	var mi := MeshInstance3D.new()
-	mi.mesh = base_plate_mesh
-	mi.material_override = base_plate_mat
-	mi.transform = Transform3D(ob, Vector3(c)) * Transform3D(Basis.IDENTITY, Vector3(0, -0.6, 0))
-	add_child(mi)
-
-
-func build_visuals() -> void:
-	
-	base_plate_mesh = BoxMesh.new()
-	base_plate_mesh.size = Vector3(0.98, 0.2, 0.98)
-	base_plate_mat = make_mat(Color(0.5, 0.53, 0.59))
-
-
-func make_mat(color: Color) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	return m
 
 
 # ---------------------------------------------------------------- pieces
@@ -158,36 +54,11 @@ func remove_piece(p: Piece) -> void:
 
 func set_active(p: Piece) -> void:
 	if active != null and is_instance_valid(active):
-			active.set_highlighted(false)
+		active.set_highlighted(false)
 	active = p
 	cam.target = p
 	p.set_highlighted(true)
 	update_hud()
-
-
-# ---------------------------------------------------------------- grid helpers
-
-
-func has_plate(c: Vector3i, n: Vector3i) -> bool:
-	return faces.has(GridMath.face_key(c, n))
-
-
-func item_at(k: Vector3i) -> int:
-	if faces.has(k):
-		return faces[k]["item"]
-	return -1
-
-
-# Is there a plate between the two cells of the full block (they are always neighbors)
-func plate_between(cs: Array[Vector3i]) -> bool:
-	return cs.size() == 2 and faces.has(cs[0] + cs[1])
-
-
-func any_solid(cs: Array[Vector3i]) -> bool:
-	for c in cs:
-		if solid.has(c):
-			return true
-	return false
 
 
 # Would cells cs overlap any piece other than p
@@ -199,44 +70,6 @@ func occupied_by_other(p: Piece, cs: Array[Vector3i]) -> bool:
 			if o.cells.has(c):
 				return true
 	return false
-
-
-# Is there a plate right in front of the piece in direction d
-func front_blocked(cs: Array[Vector3i], d: Vector3i) -> bool:
-	for c in cs:
-		if not cs.has(c + d) and has_plate(c, d):
-			return true
-	return false
-
-
-# Small cubes and standing blocks need one plate under them, lying blocks need a plate under both halves
-func supported(cs: Array[Vector3i], g: Vector3i) -> bool:
-	if cs.size() == 1 or GridMath.is_standing(cs, g):
-		return has_plate(GridMath.bottom_cell(cs, g), g)
-	return has_plate(cs[0], g) and has_plate(cs[1], g)
-
-
-# At least one cell has a plate under it
-func partly_supported(cs: Array[Vector3i], g: Vector3i) -> bool:
-	for c in cs:
-		if has_plate(c, g):
-			return true
-	return false
-
-
-# Faces the piece is resting on
-func resting_faces(p: Piece) -> Array[Vector3i]:
-	var keys: Array[Vector3i] = []
-	if p.is_small() or GridMath.is_standing(p.cells, p.gravity):
-		keys.append(GridMath.face_key(GridMath.bottom_cell(p.cells, p.gravity), p.gravity))
-	else:
-		for c in p.cells:
-			keys.append(GridMath.face_key(c, p.gravity))
-	var out: Array[Vector3i] = []
-	for k in keys:
-		if faces.has(k):
-			out.append(k)
-	return out
 
 
 # ---------------------------------------------------------------- movement
@@ -253,22 +86,22 @@ func try_move(p: Piece, d: Vector3i) -> void:
 	if occupied_by_other(p, rolled):
 		return
 
-	if front_blocked(p.cells, d) or plate_between(rolled) or any_solid(rolled):
+	if world.front_blocked(p.cells, d) or world.plate_between(rolled) or world.any_solid(rolled):
 		# Blocked by a wall, stick to it if the wall is big enough
-		if allow_wall_climb and supported(p.cells, d):
+		if allow_wall_climb and world.supported(p.cells, d):
 			set_gravity(p, d)
 			on_landed(p)
 		return
 
-	if supported(rolled, p.gravity):
+	if world.supported(rolled, p.gravity):
 		start_roll(p, pivot, axis, PI / 2, rolled, p.gravity, false)
 		return
 
 	# Wrapping over the edge only works if nothing is under the rolled position,
 	# otherwise the piece would swing through that plate
-	if allow_edge_wrap and not partly_supported(rolled, p.gravity):
+	if allow_edge_wrap and not world.partly_supported(rolled, p.gravity):
 		var wrapped := GridMath.rotate_cells(p.cells, pivot, axis, PI)
-		if not plate_between(wrapped) and not any_solid(wrapped) and not occupied_by_other(p, wrapped) and supported(wrapped, -d):
+		if not world.plate_between(wrapped) and not world.any_solid(wrapped) and not occupied_by_other(p, wrapped) and world.supported(wrapped, -d):
 			start_roll(p, pivot, axis, PI, wrapped, -d, false)
 			return
 
@@ -292,22 +125,22 @@ func start_roll(p: Piece, pivot: Vector3, axis: Vector3, angle: float, new_cells
 	p.cells = new_cells
 	set_gravity(p, new_g)
 	var done := func() -> void:
-			if then_fall:
-					start_fall(p)
-			else:
-					on_landed(p)
+		if then_fall:
+			start_fall(p)
+		else:
+			on_landed(p)
 	p.play_roll(pivot, axis, angle, ROLL_TIME * angle / (PI / 2), done)
 
 
 func start_fall(p: Piece) -> void:
 	# A lying block hanging half over a ledge first tips over it, then falls
-	if p.cells.size() == 2 and not supported(p.cells, p.gravity) and partly_supported(p.cells, p.gravity) and not GridMath.is_standing(p.cells, p.gravity):
-		var c: Vector3i = p.cells[0] if has_plate(p.cells[0], p.gravity) else p.cells[1]
+	if p.cells.size() == 2 and not world.supported(p.cells, p.gravity) and world.partly_supported(p.cells, p.gravity) and not GridMath.is_standing(p.cells, p.gravity):
+		var c: Vector3i = p.cells[0] if world.has_plate(p.cells[0], p.gravity) else p.cells[1]
 		var e := p.cells[0] + p.cells[1] - c - c # from the supported half to the hanging one
 		var pivot := Vector3(c) + Vector3(e) * 0.5 + Vector3(p.gravity) * 0.5
 		var axis := Vector3(-p.gravity).cross(Vector3(e))
 		var tipped := GridMath.rotate_cells(p.cells, pivot, axis, PI / 2)
-		if not plate_between(tipped) and not any_solid(tipped) and not occupied_by_other(p, tipped):
+		if not world.plate_between(tipped) and not world.any_solid(tipped) and not occupied_by_other(p, tipped):
 			start_roll(p, pivot, axis, PI / 2, tipped, p.gravity, true)
 			return
 
@@ -315,10 +148,10 @@ func start_fall(p: Piece) -> void:
 	var steps := 0
 	var landed := false
 	while steps < MAX_FALL:
-		if supported(cs, p.gravity):
+		if world.supported(cs, p.gravity):
 			landed = true
 			break
-		if partly_supported(cs, p.gravity):
+		if world.partly_supported(cs, p.gravity):
 			break # wedged on an edge with only partial support, counts as lost
 		var next: Array[Vector3i] = []
 		for c in cs:
@@ -327,74 +160,50 @@ func start_fall(p: Piece) -> void:
 		steps += 1
 
 	var done := func() -> void:
-			if landed:
-					p.cells = cs
-					on_landed(p)
-			else:
-					lose()
+		if landed:
+			p.cells = cs
+			on_landed(p)
+		else:
+			lose()
 	if landed:
-			p.play_fall(GridMath.cells_center(cs), maxf(steps, 1) * FALL_STEP_TIME, done)
+		p.play_fall(GridMath.cells_center(cs), maxf(steps, 1) * FALL_STEP_TIME, done)
 	else:
-			p.play_fall(p.global_position + Vector3(p.gravity) * 15.0, 0.8, done)
+		p.play_fall(p.global_position + Vector3(p.gravity) * 15.0, 0.8, done)
 
+
+# ---------------------------------------------------------------- rules
 
 # Called whenever a piece comes to rest on new faces (after a roll, a fall or sticking to a wall)
 func on_landed(p: Piece) -> void:
 	var full_standing := not p.is_small() and GridMath.is_standing(p.cells, p.gravity)
 	if full_standing:
 		var k := GridMath.face_key(GridMath.bottom_cell(p.cells, p.gravity), p.gravity)
-		var item := item_at(k)
+		var item := world.item_at(k)
 		if item == Tiles.FRAGILE or item == Tiles.FRAGILE_CUBE:
 			# Fragile tiles only break under the full block standing upright
-			break_face(k)
+			world.break_face(k)
 			start_fall(p)
 			return
 		if item == Tiles.GOAL:
 			win()
 			return
-		if item == Tiles.SPLIT and split(p, faces[k]["grid"]):
+		if item == Tiles.SPLIT and split(p, k):
 			refresh_world()
 			return
 
-	for k in resting_faces(p):
-		var item := item_at(k)
+	for k in world.resting_faces(p.cells, p.gravity):
+		var item := world.item_at(k)
 		if item == Tiles.SOFT or (item == Tiles.HEAVY and full_standing):
-			press(groups[faces[k]["grid"]])
+			world.press_switch(k)
 
 	try_merge(p)
 	refresh_world()
 
 
-func press(g: Dictionary) -> void:
-	match g["mode"]:
-		LinkGroup.Mode.ON:
-			g["on"] = true
-		LinkGroup.Mode.OFF:
-			g["on"] = false
-		_:
-			g["on"] = not g["on"]
-
-
-func break_face(k: Vector3i) -> void:
-	var f: Dictionary = faces[k]
-	var c: Vector3i = f["cell"]
-	if f["item"] == Tiles.FRAGILE_CUBE:
-		# Remove the whole cube, every face that still belongs to it
-		var to_remove: Array[Vector3i] = []
-		for fk in faces:
-			if faces[fk]["item"] == Tiles.FRAGILE_CUBE and faces[fk]["cell"] == c:
-				to_remove.append(fk)
-		for fk in to_remove:
-			faces.erase(fk)
-		solid.erase(c)
-	else:
-		faces.erase(k)
-	(f["grid"] as GridMap).set_cell_item(c, GridMap.INVALID_CELL_ITEM)
-
-
-# Replaces the full block with two small cubes standing on the group's Split A and Split B tiles
-func split(p: Piece, gm: GridMap) -> bool:
-	var targets: Dictionary = groups[gm]["targets"]
+# Replaces the full block with two small cubes standing on the Split A and Split B
+# tiles of the group the split switch at face k belongs to
+func split(p: Piece, k: Vector3i) -> bool:
+	var targets := world.split_targets(k)
 	if not targets.has("A") or not targets.has("B"):
 		return false
 	var forward := p.forward
@@ -425,33 +234,16 @@ func try_merge(p: Piece) -> void:
 			return
 
 
-# A signal switch is held while a small cube rests on it
-func signal_held(g: Dictionary) -> bool:
-	for p in pieces:
-		if p.is_small() and g["signals"].has(GridMath.face_key(p.cells[0], p.gravity)):
-			return true
-	return false
-
-
-func update_bridges(gm: GridMap, g: Dictionary) -> void:
-	# Signals flip the group's state while they are held
-	var shown: bool = g["on"] != signal_held(g)
-	for b in g["bridges"]:
-		var k: Vector3i = b["key"]
-		if shown:
-			faces[k] = { "item": Tiles.BRIDGE, "grid": gm, "cell": b["cell"] }
-			gm.set_cell_item(b["cell"], Tiles.BRIDGE, b["ori"])
-		else:
-			faces.erase(k)
-			gm.set_cell_item(b["cell"], GridMap.INVALID_CELL_ITEM)
-
-
 # Brings bridges up to date and drops every idle piece that lost its support
 func refresh_world() -> void:
-	for gm in groups:
-		update_bridges(gm, groups[gm])
+	# Signal switches are held by the small cubes resting on them
+	var held: Array[Vector3i] = []
+	for p in pieces:
+		if p.is_small():
+			held.append(GridMath.face_key(p.cells[0], p.gravity))
+	world.update_bridges(held)
 	for p in pieces.duplicate():
-		if not p.is_animating() and not supported(p.cells, p.gravity):
+		if not p.is_animating() and not world.supported(p.cells, p.gravity):
 			start_fall(p)
 	update_hud()
 
@@ -484,40 +276,41 @@ func is_busy() -> bool:
 # ---------------------------------------------------------------- input
 
 func _unhandled_input(event: InputEvent) -> void:
-		if event.is_action_pressed("restart"):
-				restart()
-				return
-		if is_busy():
-				return
+	if event.is_action_pressed("restart"):
+		restart()
+		return
+	if is_busy():
+		return
 
-		if event.is_action_pressed("switch_piece") and pieces.size() > 1:
-				var i := pieces.find(active)
-				set_active(pieces[(i + 1) % pieces.size()])
-				return
+	if event.is_action_pressed("switch_piece") and pieces.size() > 1:
+		var i := pieces.find(active)
+		set_active(pieces[(i + 1) % pieces.size()])
+		return
 
-		var up := Vector3(-active.gravity)
-		var f := Vector3(active.forward)
-		var right := f.cross(up)
+	var up := Vector3(-active.gravity)
+	var f := Vector3(active.forward)
+	var right := f.cross(up)
 
-		if event.is_action_pressed("move_forward"):
-				try_move(active, Vector3i(f.round()))
-		elif event.is_action_pressed("move_back"):
-				try_move(active, Vector3i((-f).round()))
-		elif event.is_action_pressed("move_right"):
-				try_move(active, Vector3i(right.round()))
-		elif event.is_action_pressed("move_left"):
-				try_move(active, Vector3i((-right).round()))
-		elif event.is_action_pressed("turn_left"):
-				active.forward = Vector3i((Basis(up, PI / 2) * f).round())
-		elif event.is_action_pressed("turn_right"):
-				active.forward = Vector3i((Basis(up, -PI / 2) * f).round())
-		elif event.is_action_pressed("toggle_wall_climb"):
-				allow_wall_climb = not allow_wall_climb
-		elif event.is_action_pressed("toggle_edge_wrap"):
-				allow_edge_wrap = not allow_edge_wrap
-		else:
-				return
-		update_hud()
+	if event.is_action_pressed("move_forward"):
+		try_move(active, Vector3i(f.round()))
+	elif event.is_action_pressed("move_back"):
+		try_move(active, Vector3i((-f).round()))
+	elif event.is_action_pressed("move_right"):
+		try_move(active, Vector3i(right.round()))
+	elif event.is_action_pressed("move_left"):
+		try_move(active, Vector3i((-right).round()))
+	elif event.is_action_pressed("turn_left"):
+		active.forward = Vector3i((Basis(up, PI / 2) * f).round())
+	elif event.is_action_pressed("turn_right"):
+		active.forward = Vector3i((Basis(up, -PI / 2) * f).round())
+	elif event.is_action_pressed("toggle_wall_climb"):
+		allow_wall_climb = not allow_wall_climb
+	elif event.is_action_pressed("toggle_edge_wrap"):
+		allow_edge_wrap = not allow_edge_wrap
+	else:
+		return
+	update_hud()
+
 
 func update_hud() -> void:
 	if active == null:
