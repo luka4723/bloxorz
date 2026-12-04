@@ -1,0 +1,42 @@
+[gd_resource type="MeshLibrary" format=3]
+
+[sub_resource type="StandardMaterial3D" id="mat_floor"]
+albedo_color = Color(0.5, 0.53, 0.59, 1)
+
+[sub_resource type="BoxMesh" id="mesh_floor"]
+material = SubResource("mat_floor")
+size = Vector3(0.98, 0.2, 0.98)
+
+[sub_resource type="StandardMaterial3D" id="mat_goal"]
+albedo_color = Color(0.85, 0.2, 0.2, 1)
+
+[sub_resource type="BoxMesh" id="mesh_goal"]
+material = SubResource("mat_goal")
+size = Vector3(0.98, 0.2, 0.98)
+
+[sub_resource type="StandardMaterial3D" id="mat_start"]
+albedo_color = Color(0.25, 0.7, 0.35, 1)
+
+[sub_resource type="BoxMesh" id="mesh_start"]
+material = SubResource("mat_start")
+size = Vector3(0.98, 0.2, 0.98)
+
+[sub_resource type="StandardMaterial3D" id="mat_cube"]
+albedo_color = Color(0.4, 0.43, 0.5, 1)
+
+[sub_resource type="BoxMesh" id="mesh_cube"]
+material = SubResource("mat_cube")
+size = Vector3(1.2, 1.2, 1.2)
+
+[resource]
+item/0/name = "Floor"
+item/0/mesh = SubResource("mesh_floor")
+item/0/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+item/1/name = "Goal"
+item/1/mesh = SubResource("mesh_goal")
+item/1/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+item/2/name = "Start"
+item/2/mesh = SubResource("mesh_start")
+item/2/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+item/3/name = "Cube"
+item/3/mesh = SubResource("mesh_cube")

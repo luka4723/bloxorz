@@ -1,11 +1,14 @@
 extends Node3D
 
 # Rolling block prototype with switchable gravity.
-# The level, block, camera and lights are all built from code,
-# so the scene file is just one Node3D with this script.
+# The level is painted in the "Level" GridMap child node.
+# Block, camera, lights and HUD are built from code.
 #
-# Grid convention: a tile at Vector3i c fills the unit cube centered at c.
-# The block always occupies exactly two cells.
+# Grid convention: the block occupies two unit cells (cell c is the cube centered at c).
+# Tiles are thin plates lying on the faces between cells, so only the surfaces
+# a designer places are walkable. A face is keyed by its doubled center
+# 2 * c + n, where n is the unit normal pointing from cell c to the face.
+# The same face seen from the neighbor cell gives the same key, so plates are two sided.
 
 const ROLL_TIME := 0.18
 const FALL_STEP_TIME := 0.05
@@ -17,8 +20,24 @@ const MAX_FALL := 25
 
 enum Tile { FLOOR, GOAL }
 
-var tiles := {} # Vector3i -> Tile
+# Item ids in levels/tiles.tres (order of items in the MeshLibrary)
+const ITEM_FLOOR := 0
+const ITEM_GOAL := 1
+const ITEM_START := 2
+const ITEM_CUBE := 3
+
+const DIRS: Array[Vector3i] = [
+	Vector3i(1, 0, 0), Vector3i(-1, 0, 0),
+	Vector3i(0, 1, 0), Vector3i(0, -1, 0),
+	Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
+
+@onready var grid: GridMap = $Level
+
+var faces := {} # doubled face center (Vector3i) -> Tile
+var solid := {} # cells filled by cubes (Vector3i -> true), the block can never enter them
 var start_cells: Array[Vector3i] = [Vector3i(1, 1, 2), Vector3i(1, 2, 2)]
+var start_gravity := Vector3i(0, -1, 0)
+var start_forward := Vector3i(1, 0, 0)
 var cells: Array[Vector3i] = []
 var gravity := Vector3i(0, -1, 0)
 var forward := Vector3i(1, 0, 0) # camera forward, always perpendicular to gravity
@@ -50,16 +69,28 @@ func _ready() -> void:
 # ---------------------------------------------------------------- level
 
 func build_level() -> void:
-	# Lower floor, one tile thick
-	for x in range(0, 8):
-		for z in range(0, 5):
-			tiles[Vector3i(x, 0, z)] = Tile.FLOOR
-	# Raised solid block, its face toward -X is the climbable wall
-	for x in range(8, 12):
-		for y in range(0, 4):
-			for z in range(0, 5):
-				tiles[Vector3i(x, y, z)] = Tile.FLOOR
-	tiles[Vector3i(10, 3, 2)] = Tile.GOAL
+	# Reads the plates painted in the GridMap editor.
+	# Each GridMap item is a plate on the bottom face of its cell,
+	# the item orientation decides which face of the cell it really is on.
+	for c in grid.get_used_cells():
+		var item := grid.get_cell_item(c)
+		if item == ITEM_CUBE:
+			# A cube fills its cell and all six of its faces are walkable
+			solid[c] = true
+			for n in DIRS:
+				var k := face_key(c, n)
+				if not faces.has(k):
+					faces[k] = Tile.FLOOR
+			continue
+		var b := grid.get_basis_with_orthogonal_index(grid.get_cell_item_orientation(c))
+		var n := Vector3i((b * Vector3.DOWN).round())
+		# A plate overrides a cube face it lies on (so a goal plate on a cube works)
+		faces[face_key(c, n)] = Tile.GOAL if item == ITEM_GOAL else Tile.FLOOR
+		if item == ITEM_START:
+			# The block starts standing on the start plate, gravity points into the plate
+			start_cells = [c, c - n]
+			start_gravity = n
+			start_forward = Vector3i(1, 0, 0) if n.x == 0 else Vector3i(0, 0, -1)
 
 
 func build_visuals() -> void:
@@ -78,26 +109,9 @@ func build_visuals() -> void:
 	sun.shadow_enabled = true
 	add_child(sun)
 
-	var tile_mesh := BoxMesh.new()
-	tile_mesh.size = Vector3.ONE * 0.97
-	var mat_a := make_mat(Color(0.55, 0.58, 0.64))
-	var mat_b := make_mat(Color(0.45, 0.48, 0.54))
-	var mat_goal := make_mat(Color(0.85, 0.2, 0.2))
-	for c in tiles:
-		var mi := MeshInstance3D.new()
-		mi.mesh = tile_mesh
-		if tiles[c] == Tile.GOAL:
-			mi.material_override = mat_goal
-		elif (c.x + c.y + c.z) % 2 == 0:
-			mi.material_override = mat_a
-		else:
-			mi.material_override = mat_b
-		mi.position = Vector3(c)
-		add_child(mi)
-
 	block = MeshInstance3D.new()
 	var block_mesh := BoxMesh.new()
-	block_mesh.size = Vector3(0.94, 1.94, 0.94) # local Y is the long axis
+	block_mesh.size = Vector3(0.8, 1.8, 0.8) # local Y is the long axis, 0.1 smaller per side so it rests on the 0.2 plates
 	block.mesh = block_mesh
 	block.material_override = make_mat(Color(0.95, 0.6, 0.15))
 	add_child(block)
@@ -125,22 +139,44 @@ func make_mat(color: Color) -> StandardMaterial3D:
 
 func reset_level() -> void:
 	cells = start_cells.duplicate()
-	gravity = Vector3i(0, -1, 0)
-	forward = Vector3i(1, 0, 0)
+	gravity = start_gravity
+	forward = start_forward
 	anim = ""
 	msg.text = ""
-	block.global_transform = Transform3D(Basis.IDENTITY, cells_center(cells))
+	# Rotate the model so its long axis matches the start cells
+	var axis := Vector3(cells[1] - cells[0])
+	var b := Basis.IDENTITY
+	if absf(axis.dot(Vector3.UP)) < 0.5:
+		b = Basis(Vector3.UP.cross(axis).normalized(), PI / 2)
+	block.global_transform = Transform3D(b, cells_center(cells))
 	update_hud()
 
 
 # ---------------------------------------------------------------- grid helpers
 
-func is_solid(c: Vector3i) -> bool:
-	return tiles.has(c)
+func face_key(c: Vector3i, n: Vector3i) -> Vector3i:
+	return c * 2 + n
+
+
+func has_plate(c: Vector3i, n: Vector3i) -> bool:
+	return faces.has(face_key(c, n))
+
+
+# Is there a plate between the two cells of the block (they are always neighbors)
+func plate_between(cs: Array[Vector3i]) -> bool:
+	return faces.has(cs[0] + cs[1])
 
 
 func any_solid(cs: Array[Vector3i]) -> bool:
-	return is_solid(cs[0]) or is_solid(cs[1])
+	return solid.has(cs[0]) or solid.has(cs[1])
+
+
+# Is there a plate right in front of the block in direction d
+func front_blocked(cs: Array[Vector3i], d: Vector3i) -> bool:
+	for c in cs:
+		if not cs.has(c + d) and has_plate(c, d):
+			return true
+	return false
 
 
 func cells_center(cs: Array[Vector3i]) -> Vector3:
@@ -158,11 +194,16 @@ func bottom_cell(cs: Array[Vector3i], g: Vector3i) -> Vector3i:
 	return cs[1]
 
 
-# Standing needs one tile under it, lying needs a tile under both halves
+# Standing needs one plate under it, lying needs a plate under both halves
 func supported(cs: Array[Vector3i], g: Vector3i) -> bool:
 	if is_standing(cs, g):
-		return is_solid(bottom_cell(cs, g) + g)
-	return is_solid(cs[0] + g) and is_solid(cs[1] + g)
+		return has_plate(bottom_cell(cs, g), g)
+	return has_plate(cs[0], g) and has_plate(cs[1], g)
+
+
+# At least one half has a plate under it
+func partly_supported(cs: Array[Vector3i], g: Vector3i) -> bool:
+	return has_plate(cs[0], g) or has_plate(cs[1], g)
 
 
 # The block's bottom edge on the side it is rolling toward
@@ -195,8 +236,8 @@ func try_move(d: Vector3i) -> void:
 	var pivot := roll_pivot(cells, gravity, d)
 	var rolled := rotate_cells(cells, pivot, axis, PI / 2)
 
-	if any_solid(rolled):
-		# Blocked by a wall, stick to it if the wall is big enough
+	if front_blocked(cells, d) or plate_between(rolled) or any_solid(rolled):
+		# Blocked by a wall plate, stick to it if the wall is big enough
 		if allow_wall_climb and supported(cells, d):
 			set_gravity(d)
 			update_hud()
@@ -206,9 +247,11 @@ func try_move(d: Vector3i) -> void:
 		start_roll(pivot, axis, PI / 2, rolled, gravity, false)
 		return
 
-	if allow_edge_wrap:
+	# Wrapping over the edge only works if nothing is under the rolled position,
+	# otherwise the block would swing through that plate
+	if allow_edge_wrap and not partly_supported(rolled, gravity):
 		var wrapped := rotate_cells(cells, pivot, axis, PI)
-		if not any_solid(wrapped) and supported(wrapped, -d):
+		if not plate_between(wrapped) and not any_solid(wrapped) and supported(wrapped, -d):
 			start_roll(pivot, axis, PI, wrapped, -d, false)
 			return
 
@@ -255,10 +298,9 @@ func start_fall() -> void:
 		if supported(cs, gravity):
 			landed = true
 			break
-		var nxt: Array[Vector3i] = [cs[0] + gravity, cs[1] + gravity]
-		if any_solid(nxt):
+		if partly_supported(cs, gravity):
 			break # wedged on an edge with only partial support, counts as lost
-		cs = nxt
+		cs = [cs[0] + gravity, cs[1] + gravity]
 		steps += 1
 
 	anim = "fall"
@@ -282,8 +324,8 @@ func start_fall() -> void:
 func check_win() -> void:
 	if not is_standing(cells, gravity):
 		return
-	var under := bottom_cell(cells, gravity) + gravity
-	if tiles.get(under, -1) == Tile.GOAL:
+	var under := face_key(bottom_cell(cells, gravity), gravity)
+	if faces.get(under, -1) == Tile.GOAL:
 		msg.text = "Pobeda!"
 		anim = "win"
 		get_tree().create_timer(1.2).timeout.connect(reset_level)
