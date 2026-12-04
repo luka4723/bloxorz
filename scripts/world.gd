@@ -26,7 +26,6 @@ var faces := {}
 var solid := {}
 # GridMap -> { "mode", "on", "bridges", "signals", "targets" }
 var groups := {}
-
 var start_cells: Array[Vector3i] = [Vector3i(1, 1, 2), Vector3i(1, 2, 2)]
 var start_gravity := Vector3i(0, -1, 0)
 
@@ -250,6 +249,29 @@ func restore_broken_tiles() -> void:
 		if t["solid"] != null:
 			solid[t["cell"]] = t["solid"]
 	broken.clear()
+
+
+# Everything a move can change in the level: broken tiles and switch states.
+# Broken tiles are stored by one of their face keys, groups by GridMap name,
+# so the state survives a scene reload.
+func get_state() -> Dictionary:
+	var keys: Array[Vector3i] = []
+	for t in broken:
+		keys.append(t["faces"].keys()[0])
+	var on := {}
+	for gm in groups:
+		on[gm.name] = groups[gm]["on"]
+	return { "broken": keys, "on": on }
+
+
+# Applies get_state() to a freshly loaded level, before the bridges are updated
+func set_state(s: Dictionary) -> void:
+	for k in s["broken"]:
+		if faces.has(k):
+			break_face(k)
+	for gm in groups:
+		if s["on"].has(gm.name):
+			groups[gm]["on"] = s["on"][gm.name]
 
 
 # Shows or hides every bridge. held: face keys that small cubes are resting on,
