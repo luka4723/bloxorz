@@ -52,7 +52,7 @@ theme_override_font_sizes/font_size = 32
 
 [node name="Pieces" type="Node3D" parent="." unique_id=125694611]
 
+[connection signal="notice" from="." to="HUD" method="_on_prototype_notice"]
+[connection signal="state_changed" from="." to="HUD" method="_on_prototype_state_changed"]
 [connection signal="status_changed" from="." to="HUD" method="_on_prototype_status_changed"]
 [connection signal="won" from="." to="HUD" method="_on_prototype_won"]
-[connection signal="state_changed" from="." to="HUD" method="_on_prototype_state_changed"]
-[connection signal="notice" from="." to="HUD" method="_on_prototype_notice"]
