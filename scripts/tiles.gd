@@ -15,3 +15,6 @@ const BRIDGE := 9
 const SPLIT := 10
 const TARGET_A := 11
 const TARGET_B := 12
+# Full cubes whose top face is the start or the goal, the other faces are a normal cube
+const START_CUBE := 13
+const GOAL_CUBE := 14
