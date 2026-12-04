@@ -4,6 +4,13 @@
 [ext_resource type="MeshLibrary" uid="uid://cbg4mpb0pnmg7" path="res://levels/tiles.tres" id="2_tiles"]
 [ext_resource type="Script" uid="uid://ba11bpnp5l2n3" path="res://scripts/link_group.gd" id="3_link"]
 
+[sub_resource type="Environment" id="Environment_bk0gq"]
+background_mode = 1
+background_color = Color(0.10980392, 0.12156863, 0.14901961, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.6509804, 0.67058825, 0.7490196, 1)
+ambient_light_energy = 0.7
+
 [node name="Prototype" type="Node3D" unique_id=1771224444]
 script = ExtResource("1_proto")
 
@@ -50,3 +57,28 @@ data = {
 "cells": PackedInt32Array(65536, 65533, 7, 65536, 65534, 9, 65536, 65535, 9)
 }
 script = ExtResource("3_link")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=476001588]
+environment = SubResource("Environment_bk0gq")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=150469015]
+transform = Transform3D(0.81915206, 0.46984634, -0.32898995, 0, 0.57357645, 0.81915206, 0.57357645, -0.6710101, 0.46984634, 0, 0, 0)
+shadow_enabled = true
+
+[node name="Camera" type="Camera3D" parent="." unique_id=1982603494]
+fov = 60.0
+
+[node name="HUD" type="CanvasLayer" parent="." unique_id=572679305]
+
+[node name="Controls" type="Label" parent="HUD" unique_id=131842375]
+offset_left = 12.0
+offset_top = 10.0
+offset_right = 52.0
+offset_bottom = 33.0
+
+[node name="Message" type="Label" parent="HUD" unique_id=769067634]
+offset_left = 12.0
+offset_top = 190.0
+offset_right = 52.0
+offset_bottom = 213.0
+theme_override_font_sizes/font_size = 32

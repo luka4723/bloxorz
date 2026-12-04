@@ -88,9 +88,9 @@ var pieces: Array[Piece] = []
 var active: Piece
 var game_over := false
 
-var cam: Camera3D
-var hud: Label
-var msg: Label
+@onready var cam: Camera3D = $Camera
+@onready var hud: Label = $HUD/Controls
+@onready var msg: Label = $HUD/Message
 var mat_active: StandardMaterial3D
 var mat_idle: StandardMaterial3D
 var base_plate_mesh: BoxMesh
@@ -173,40 +173,12 @@ func add_base_plate(c: Vector3i, ob: Basis) -> void:
 
 
 func build_visuals() -> void:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.11, 0.12, 0.15)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.65, 0.67, 0.75)
-	env.ambient_light_energy = 0.7
-	var world_env := WorldEnvironment.new()
-	world_env.environment = env
-	add_child(world_env)
-
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, -35, 0)
-	sun.shadow_enabled = true
-	add_child(sun)
-
+	
 	mat_active = make_mat(Color(0.95, 0.6, 0.15))
 	mat_idle = make_mat(Color(0.6, 0.4, 0.15))
 	base_plate_mesh = BoxMesh.new()
 	base_plate_mesh.size = Vector3(0.98, 0.2, 0.98)
 	base_plate_mat = make_mat(Color(0.5, 0.53, 0.59))
-
-	cam = Camera3D.new()
-	cam.fov = 60
-	add_child(cam)
-
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	hud = Label.new()
-	hud.position = Vector2(12, 10)
-	layer.add_child(hud)
-	msg = Label.new()
-	msg.position = Vector2(12, 190)
-	msg.add_theme_font_size_override("font_size", 32)
-	layer.add_child(msg)
 
 
 func make_mat(color: Color) -> StandardMaterial3D:
