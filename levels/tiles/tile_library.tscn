@@ -1,0 +1,59 @@
+[gd_scene format=3 uid="uid://cnvcedwruce4k"]
+
+[ext_resource type="PackedScene" uid="uid://bmrlt8bulcbm0" path="res://levels/tiles/tile.tscn" id="1_h5oec"]
+[ext_resource type="PackedScene" uid="uid://c1u2cv2wgbdun" path="res://levels/tiles/block.tscn" id="2_467al"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_h5oec"]
+albedo_color = Color(0.8509804, 0.2, 0.2, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_467al"]
+albedo_color = Color(0.2509804, 0.7019608, 0.34901962, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_xbwe5"]
+albedo_color = Color(0.9490196, 0.5019608, 0.101960786, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_t8dl6"]
+albedo_color = Color(0.3019608, 0.54901963, 0.8509804, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fwlvt"]
+albedo_color = Color(0.72156864, 0.54901963, 0.9490196, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1ymky"]
+albedo_color = Color(0.9490196, 0.5019608, 0.7490196, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_vo1cf"]
+albedo_color = Color(0.8509804, 0.41960785, 0.078431375, 1)
+
+[node name="TileLibrary" type="Node3D" unique_id=430833821]
+
+[node name="Floor" parent="." unique_id=1557493476 instance=ExtResource("1_h5oec")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+
+[node name="Goal" parent="." unique_id=1630692325 instance=ExtResource("1_h5oec")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+surface_material_override/0 = SubResource("StandardMaterial3D_h5oec")
+
+[node name="Start" parent="." unique_id=824250456 instance=ExtResource("1_h5oec")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+surface_material_override/0 = SubResource("StandardMaterial3D_467al")
+
+[node name="Fragile" parent="." unique_id=532584708 instance=ExtResource("1_h5oec")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+surface_material_override/0 = SubResource("StandardMaterial3D_xbwe5")
+
+[node name="Bridge" parent="." unique_id=810085048 instance=ExtResource("1_h5oec")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+surface_material_override/0 = SubResource("StandardMaterial3D_t8dl6")
+
+[node name="Split A" parent="." unique_id=1610643305 instance=ExtResource("1_h5oec")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+surface_material_override/0 = SubResource("StandardMaterial3D_fwlvt")
+
+[node name="Split B" parent="." unique_id=367869244 instance=ExtResource("1_h5oec")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+surface_material_override/0 = SubResource("StandardMaterial3D_1ymky")
+
+[node name="Cube" parent="." unique_id=293459460 instance=ExtResource("2_467al")]
+
+[node name="Fragile Cube" parent="." unique_id=1820957270 instance=ExtResource("2_467al")]
+surface_material_override/0 = SubResource("StandardMaterial3D_vo1cf")
