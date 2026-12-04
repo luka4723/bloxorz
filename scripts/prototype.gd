@@ -44,7 +44,7 @@ var pieces: Array[Piece] = []
 var active: Piece
 var game_over := false
 
-@onready var cam: Camera3D = $Camera
+@onready var cam: FollowCamera = $Camera
 @onready var pieces_root: Node3D = $Pieces
 
 const PIECE_SCENE := preload("res://scenes/piece.tscn")
@@ -59,7 +59,7 @@ func _ready() -> void:
 	var p := add_piece(start_cells, start_gravity, GridMath.pick_forward(Vector3i(1, 0, 0), start_gravity))
 	set_active(p)
 	refresh_world()
-	cam.global_transform = camera_target_transform()
+	cam.snap_to_target()
 
 
 # ---------------------------------------------------------------- level
@@ -160,6 +160,7 @@ func set_active(p: Piece) -> void:
 	if active != null and is_instance_valid(active):
 			active.set_highlighted(false)
 	active = p
+	cam.target = p
 	p.set_highlighted(true)
 	update_hud()
 
@@ -478,22 +479,6 @@ func is_busy() -> bool:
 		if p.is_animating():
 			return true
 	return false
-
-
-# ---------------------------------------------------------------- frame loop
-
-func _process(delta: float) -> void:
-	if active != null:
-		var k := 1.0 - exp(-6.0 * delta)
-		cam.global_transform = cam.global_transform.interpolate_with(camera_target_transform(), k)
-
-
-func camera_target_transform() -> Transform3D:
-	var up := Vector3(-active.gravity)
-	var f := Vector3(active.forward)
-	var target := active.global_position
-	var pos := target - f * 7.0 + up * 6.0
-	return Transform3D(Basis.looking_at(target - pos, up), pos)
 
 
 # ---------------------------------------------------------------- input
