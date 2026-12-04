@@ -1,52 +1,60 @@
-[gd_scene format=3 uid="uid://dq44qck83dteo"]
+[gd_scene format=3 uid="uid://cae3k1xbrw1hy"]
 
-[ext_resource type="Script" uid="uid://csjilx8628n3l" path="res://scripts/prototype.gd" id="1_proto"]
-[ext_resource type="MeshLibrary" uid="uid://cbg4mpb0pnmg7" path="res://levels/tiles.tres" id="2_tiles"]
-[ext_resource type="Script" uid="uid://ba11bpnp5l2n3" path="res://scripts/link_group.gd" id="3_link"]
+[ext_resource type="Script" uid="uid://bauvk1hn5f7t1" path="res://scripts/world.gd" id="1_mofoo"]
+[ext_resource type="MeshLibrary" uid="uid://cbg4mpb0pnmg7" path="res://levels/tiles.tres" id="2_nr3cb"]
+[ext_resource type="Script" uid="uid://ba11bpnp5l2n3" path="res://scripts/link_group.gd" id="3_j60wy"]
 
-[node name="Prototype" type="Node3D" unique_id=1771224444]
-script = ExtResource("1_proto")
+[sub_resource type="BoxMesh" id="BoxMesh_3xvcc"]
+size = Vector3(0.98, 0.2, 0.98)
 
-[node name="Level" type="GridMap" parent="." unique_id=1962743443]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_psjq4"]
+albedo_color = Color(0.5019608, 0.5294118, 0.6039216, 1)
+
+[node name="Level" type="Node3D" unique_id=1765843308]
+script = ExtResource("1_mofoo")
+base_plate_mesh = SubResource("BoxMesh_3xvcc")
+base_plate_material = SubResource("StandardMaterial3D_psjq4")
+
+[node name="Floor" type="GridMap" parent="." unique_id=38528505]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, -0.5, -0.5)
-mesh_library = ExtResource("2_tiles")
+mesh_library = ExtResource("2_nr3cb")
 cell_size = Vector3(1, 1, 1)
 data = {
 "cells": PackedInt32Array(0, 5, 131075, 65536, 65532, 0, 65536, 0, 0, 65536, 1, 0, 65536, 2, 0, 65536, 3, 4, 65536, 4, 4, 65537, 65531, 0, 65537, 65533, 0, 65537, 0, 0, 65537, 1, 0, 65537, 2, 2, 65537, 3, 0, 65537, 4, 0, 2, 5, 917507, 2, 7, 65539, 2, 8, 65539, 2, 9, 65536, 2, 10, 131072, 65538, 65531, 0, 65538, 65532, 0, 65538, 65533, 0, 65538, 0, 0, 65538, 1, 0, 65538, 2, 0, 65538, 3, 0, 65538, 4, 0, 3, 4, 983040, 65539, 0, 0, 65539, 1, 0, 65539, 2, 0, 65539, 3, 0, 65539, 4, 0, 4, 4, 917504, 4, 6, 720901, 65540, 65529, 0, 65540, 65530, 0, 65540, 0, 0, 65540, 1, 0, 65540, 2, 0, 65540, 3, 0, 65540, 4, 0, 5, 4, 917504, 65541, 65530, 0, 65541, 65532, 0, 65541, 65533, 0, 65541, 0, 0, 65541, 1, 0, 65541, 2, 0, 65541, 3, 0, 65541, 4, 0, 6, 65530, 1179658, 65542, 65533, 0, 65542, 0, 0, 65542, 1, 0, 65542, 2, 0, 65542, 3, 0, 65542, 4, 0, 65543, 65532, 0, 65543, 65533, 0, 65543, 0, 0, 65543, 1, 0, 65543, 2, 0, 65543, 3, 0, 65543, 4, 0, 65544, 0, 196608, 65544, 1, 196608, 65544, 2, 196608, 65544, 3, 196608, 65544, 4, 196608, 131080, 0, 196608, 131080, 1, 196608, 131080, 2, 196608, 131080, 3, 196608, 131080, 4, 196608, 196616, 0, 196608, 196616, 1, 196608, 196616, 2, 196608, 196616, 3, 196608, 196616, 4, 196608, 262152, 0, 0, 262152, 1, 0, 262152, 2, 0, 262152, 3, 0, 262152, 4, 0, 262153, 0, 0, 262153, 1, 0, 262153, 2, 0, 262153, 3, 0, 262153, 4, 0, 262154, 0, 0, 262154, 1, 0, 262154, 2, 0, 262154, 3, 0, 262154, 4, 0, 11, 0, 0, 11, 1, 0, 11, 2, 0, 11, 3, 0, 11, 4, 0, 262155, 0, 0, 262155, 1, 0, 262155, 2, 0, 262155, 3, 0, 262155, 4, 0, 12, 0, 0, 12, 1, 0, 12, 2, 0, 12, 3, 0, 12, 4, 0, 13, 0, 0, 13, 1, 0, 13, 2, 1, 13, 3, 0, 13, 4, 0, 14, 0, 0, 14, 1, 0, 14, 2, 0, 14, 3, 0, 14, 4, 0, 15, 0, 0, 15, 1, 0, 15, 2, 0, 15, 3, 0, 15, 4, 0)
 }
 
-[node name="SoftBridge" type="GridMap" parent="." unique_id=84976701]
+[node name="SoftBridge" type="GridMap" parent="." unique_id=1207901611]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, -0.5, -0.5)
-mesh_library = ExtResource("2_tiles")
+mesh_library = ExtResource("2_nr3cb")
 cell_size = Vector3(1, 1, 1)
 data = {
 "cells": PackedInt32Array(65539, 0, 6, 65542, 65534, 9, 65542, 65535, 9, 65543, 65534, 9, 65543, 65535, 9)
 }
-script = ExtResource("3_link")
+script = ExtResource("3_j60wy")
 
-[node name="Split" type="GridMap" parent="." unique_id=1689957793]
+[node name="Split" type="GridMap" parent="." unique_id=1501549985]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, -0.5, -0.5)
-mesh_library = ExtResource("2_tiles")
+mesh_library = ExtResource("2_nr3cb")
 cell_size = Vector3(1, 1, 1)
 data = {
 "cells": PackedInt32Array(65537, 65532, 11, 65541, 65529, 12, 65542, 65532, 10)
 }
-script = ExtResource("3_link")
+script = ExtResource("3_j60wy")
 
-[node name="SignalBridge" type="GridMap" parent="." unique_id=1434310414]
+[node name="SignalBridge" type="GridMap" parent="." unique_id=537519659]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, -0.5, -0.5)
-mesh_library = ExtResource("2_tiles")
+mesh_library = ExtResource("2_nr3cb")
 cell_size = Vector3(1, 1, 1)
 data = {
 "cells": PackedInt32Array(65536, 65531, 8, 65539, 65530, 9, 65539, 65531, 9)
 }
-script = ExtResource("3_link")
+script = ExtResource("3_j60wy")
 
-[node name="HeavyBridge" type="GridMap" parent="." unique_id=1984849436]
+[node name="HeavyBridge" type="GridMap" parent="." unique_id=1835594393]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, -0.5, -0.5)
-mesh_library = ExtResource("2_tiles")
+mesh_library = ExtResource("2_nr3cb")
 cell_size = Vector3(1, 1, 1)
 data = {
 "cells": PackedInt32Array(65536, 65533, 7, 65536, 65534, 9, 65536, 65535, 9)
 }
-script = ExtResource("3_link")
+script = ExtResource("3_j60wy")

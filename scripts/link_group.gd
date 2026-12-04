@@ -1,3 +1,4 @@
+class_name LinkGroup
 extends GridMap
 
 # A link group is a GridMap whose switches, bridges and split tiles work together.

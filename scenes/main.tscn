@@ -1,0 +1,50 @@
+[gd_scene format=3 uid="uid://dq44qck83dteo"]
+
+[ext_resource type="Script" uid="uid://csjilx8628n3l" path="res://scripts/game.gd" id="1_jyhfs"]
+[ext_resource type="PackedScene" uid="uid://cae3k1xbrw1hy" path="res://levels/level_01.tscn" id="2_tbgi4"]
+[ext_resource type="Script" uid="uid://c1h6o7nf1s35l" path="res://scripts/follow_camera.gd" id="3_tefeu"]
+[ext_resource type="Script" uid="uid://dt1htti3lmoam" path="res://scripts/hud.gd" id="4_o6xl0"]
+
+[sub_resource type="Environment" id="Environment_bk0gq"]
+background_mode = 1
+background_color = Color(0.10980392, 0.12156863, 0.14901961, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.6509804, 0.67058825, 0.7490196, 1)
+ambient_light_energy = 0.7
+
+[node name="Main" type="Node3D" unique_id=1771224444]
+script = ExtResource("1_jyhfs")
+
+[node name="Level" parent="." unique_id=1765843308 instance=ExtResource("2_tbgi4")]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=476001588]
+environment = SubResource("Environment_bk0gq")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=150469015]
+transform = Transform3D(0.81915206, 0.46984634, -0.32898995, 0, 0.57357645, 0.81915206, 0.57357645, -0.6710101, 0.46984634, 0, 0, 0)
+shadow_enabled = true
+
+[node name="Camera" type="Camera3D" parent="." unique_id=1982603494]
+fov = 60.0
+script = ExtResource("3_tefeu")
+
+[node name="HUD" type="CanvasLayer" parent="." unique_id=572679305]
+script = ExtResource("4_o6xl0")
+
+[node name="Controls" type="Label" parent="HUD" unique_id=131842375]
+offset_left = 12.0
+offset_top = 10.0
+offset_right = 52.0
+offset_bottom = 33.0
+
+[node name="Message" type="Label" parent="HUD" unique_id=769067634]
+offset_left = 12.0
+offset_top = 190.0
+offset_right = 52.0
+offset_bottom = 213.0
+theme_override_font_sizes/font_size = 32
+
+[node name="Pieces" type="Node3D" parent="." unique_id=125694611]
+
+[connection signal="status_changed" from="." to="HUD" method="_on_prototype_status_changed"]
+[connection signal="won" from="." to="HUD" method="_on_prototype_won"]
