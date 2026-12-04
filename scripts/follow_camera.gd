@@ -10,8 +10,9 @@ extends Camera3D
 # When the piece moves onto a face the current view can't see, the camera turns
 # as little as it can: a floor or ceiling flips the height, a wall turns the yaw
 # by 90 degrees if that is enough, otherwise by 180.
-# When the piece comes to rest hidden behind something, the camera moves to the
-# closest view that sees it (see _fit_visibility).
+# When the piece comes to rest with any of its corners hidden behind something,
+# the camera moves to the view that sees the most corners (see _fit_visibility).
+# The camera never changes what the movement keys do, those follow the piece.
 
 # Camera position relative to the piece in view (yaw 0, height 0). All three
 # components must be non zero to see three faces, and slightly uneven so it is
@@ -19,8 +20,6 @@ extends Camera3D
 @export var offset := Vector3(-7.0, 6.0, 3.0)
 @export var smoothing := 6.0
 @export var switch_time := 0.6
-# The piece counts as visible when at least this part of its sample points can be seen
-@export_range(0.0, 1.0) var min_visible := 0.5
 
 var target: Piece
 # Set by the game, used to find what hides the piece
@@ -104,19 +103,19 @@ func _sees(g: Vector3i, y: float, h: float) -> bool:
 	return Vector3(-g).dot(_offset_at(y, h)) > 0.0
 
 
-# If the target is hidden in the current view, moves to the closest of the eight views
-# that sees it. Preferred, in this order: a view that sees the piece and the face it
-# stands on, a view that sees the piece, the view that sees the most of it.
-# Closer means fewer changes (a 90 degree turn or a height flip is one change).
+# If any corner of the target is hidden in the current view, picks among the eight
+# views the one that sees the most corners. On a tie the view that also sees the face
+# the piece stands on wins, then the closest one (fewer changes: a 90 degree turn or a
+# height flip is one change). The current view is only left for a strictly better one.
 func _fit_visibility() -> void:
 	_checked_target = target
 	_checked_cells = target.cells.duplicate()
 	if world == null:
 		return
-	var points := _sample_points()
+	var corners := _corners()
 	var boxes := _obstacles()
-	var current := _visible_part(points, boxes, yaw, height)
-	if current >= min_visible:
+	var current := _seen_count(corners, boxes, yaw, height)
+	if current == corners.size():
 		return
 
 	# Views from closest to farthest
@@ -128,38 +127,41 @@ func _fit_visibility() -> void:
 			views.append(Vector2i(yaw + dy, height if dh == 0 else 1 - height))
 	views.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _cost(a) < _cost(b))
 
-	# The current view is hidden (rank 0), any other view must be strictly better.
-	# Closer views come first, so on a tie the closer one stays.
+	# Closer views come first, so on a tie the closer one stays
 	var best := Vector2i(yaw, height)
-	var best_rank := 0
-	var best_part := current
+	var best_score := _score(current, yaw, height)
 	for v in views:
-		var part := _visible_part(points, boxes, v.x, v.y)
-		var rank := 0
-		if part >= min_visible:
-			rank = 2 if _sees(target.gravity, v.x, v.y) else 1
-		if rank > best_rank or (rank == 0 and best_rank == 0 and part > best_part):
+		var score := _score(_seen_count(corners, boxes, v.x, v.y), v.x, v.y)
+		if score > best_score:
 			best = v
-			best_rank = rank
-			best_part = part
+			best_score = score
 	yaw = best.x
 	height = best.y
+
+
+# Seen corners first, seeing the face the piece stands on breaks ties
+func _score(seen: int, y: int, h: int) -> int:
+	return seen * 2 + (1 if _sees(target.gravity, y, h) else 0)
 
 
 func _cost(v: Vector2i) -> int:
 	return absi(v.x - yaw) + absi(v.y - height)
 
 
-# The center of every cell of the target and eight points near its corners
-func _sample_points() -> Array[Vector3]:
-	var pts: Array[Vector3] = []
+# The eight corners of the target's box (the full block or a small cube), pulled in
+# a little so a plate the piece rests on or touches does not count as hiding them
+func _corners() -> Array[Vector3]:
+	var lo := Vector3(target.cells[0])
+	var hi := lo
 	for c in target.cells:
-		var p := Vector3(c)
-		pts.append(p)
-		for x in [-1, 1]:
-			for y in [-1, 1]:
-				for z in [-1, 1]:
-					pts.append(p + Vector3(x, y, z) * 0.35)
+		lo = lo.min(Vector3(c))
+		hi = hi.max(Vector3(c))
+	var r := 0.45 # the piece mesh ends at 0.48 from the cell center
+	var pts: Array[Vector3] = []
+	for x in [lo.x - r, hi.x + r]:
+		for y in [lo.y - r, hi.y + r]:
+			for z in [lo.z - r, hi.z + r]:
+				pts.append(Vector3(x, y, z))
 	return pts
 
 
@@ -175,8 +177,8 @@ func _obstacles() -> Array[AABB]:
 	return boxes
 
 
-# Part of the points (0 to 1) that have a free line to the camera in view (y, h)
-func _visible_part(points: Array[Vector3], boxes: Array[AABB], y: int, h: int) -> float:
+# How many of the points have a free line to the camera in view (y, h)
+func _seen_count(points: Array[Vector3], boxes: Array[AABB], y: int, h: int) -> int:
 	var o := _offset_at(y, h)
 	var seen := 0
 	for p in points:
@@ -187,25 +189,7 @@ func _visible_part(points: Array[Vector3], boxes: Array[AABB], y: int, h: int) -
 				break
 		if free:
 			seen += 1
-	return float(seen) / points.size()
-
-
-# Grid direction along the surface (perpendicular to g) that looks most like
-# screen_dir on screen, screen_dir uses x = right, y = up.
-# Uses the view the camera is heading to, so input doesn't change mid flight.
-func grid_dir(screen_dir: Vector2, g: Vector3i) -> Vector3i:
-	var b := _transform_at(Vector3.ZERO, yaw, height).basis
-	var best := Vector3i.ZERO
-	var best_dot := -INF
-	for d in GridMath.DIRS:
-		if Vector3(d).dot(Vector3(g)) != 0.0:
-			continue
-		var s := Vector2(Vector3(d).dot(b.x), Vector3(d).dot(b.y)).normalized()
-		var dot := s.dot(screen_dir)
-		if dot > best_dot:
-			best_dot = dot
-			best = d
-	return best
+	return seen
 
 
 # Camera position relative to the piece. y is the yaw in quarter turns, h goes from

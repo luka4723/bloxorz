@@ -79,9 +79,10 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- pieces
 
-func add_piece(cs: Array[Vector3i], g: Vector3i) -> Piece:
+# forward is kept if it is perpendicular to g, otherwise another direction is picked
+func add_piece(cs: Array[Vector3i], g: Vector3i, forward := Vector3i(1, 0, 0)) -> Piece:
 	var p: Piece = PIECE_SCENE.instantiate()
-	p.setup(cs, g)
+	p.setup(cs, g, GridMath.pick_forward(forward, g))
 	pieces_root.add_child(p)
 	pieces.append(p)
 	return p
@@ -138,10 +139,12 @@ func try_move(p: Piece, d: Vector3i, climbing := false) -> bool:
 		# surface it came from. If that roll is refused nothing changes.
 		if not climbing and allow_wall_climb and world.supported(p.cells, d):
 			var old_g := p.gravity
-			p.gravity = d
+			var old_f := p.forward
+			set_gravity(p, d)
 			if try_move(p, -old_g, true):
 				return true
 			p.gravity = old_g
+			p.forward = old_f
 		if not climbing:
 			start_bump(p, pivot, axis, d)
 		return false
@@ -291,10 +294,22 @@ func _tipped_hits(t0: Transform3D, pivot: Vector3, axis: Vector3, angle: float, 
 	return false
 
 
+# Rotates the piece's forward by the same 90 degree turn that gravity makes,
+# so W keeps pushing the piece the same way across an edge or onto a wall
+func set_gravity(p: Piece, new_g: Vector3i) -> void:
+	var old_up := Vector3(-p.gravity)
+	var new_up := Vector3(-new_g)
+	var ax := old_up.cross(new_up)
+	if ax.length() > 0.1:
+		var f := Basis(ax.normalized(), PI / 2) * Vector3(p.forward)
+		p.forward = Vector3i(f.round())
+	p.gravity = new_g
+
+
 func start_roll(p: Piece, pivot: Vector3, axis: Vector3, angle: float, new_cells: Array[Vector3i], new_g: Vector3i, then_fall: bool) -> void:
 	# Logic state changes right away, the animation only catches up visually
 	p.cells = new_cells
-	p.gravity = new_g
+	set_gravity(p, new_g)
 	var done := func() -> void:
 		if then_fall:
 			start_fall(p)
@@ -380,11 +395,12 @@ func split(p: Piece, k: Vector3i) -> bool:
 	var targets := world.split_targets(k)
 	if not targets.has("A") or not targets.has("B"):
 		return false
+	var forward := p.forward
 	remove_piece(p)
 	var cells_a: Array[Vector3i] = [targets["A"][0]]
 	var cells_b: Array[Vector3i] = [targets["B"][0]]
-	var a := add_piece(cells_a, targets["A"][1])
-	add_piece(cells_b, targets["B"][1])
+	var a := add_piece(cells_a, targets["A"][1], forward)
+	add_piece(cells_b, targets["B"][1], forward)
 	set_active(a)
 	return true
 
@@ -400,9 +416,10 @@ func try_merge(p: Piece) -> void:
 		if absi(d.x) + absi(d.y) + absi(d.z) == 1 and Vector3(d).dot(Vector3(p.gravity)) == 0.0:
 			var cs: Array[Vector3i] = [p.cells[0], o.cells[0]]
 			var g := p.gravity
+			var f := p.forward
 			remove_piece(o)
 			remove_piece(p)
-			set_active(add_piece(cs, g))
+			set_active(add_piece(cs, g, f))
 			return
 
 
@@ -446,7 +463,7 @@ func respawn(p: Piece) -> void:
 	var g_new := Vector3(world.start_gravity)
 	var r := Basis.IDENTITY
 	if g_old.dot(g_new) < -0.5:
-		r = Basis(Vector3(GridMath.pick_forward(Vector3i(1, 0, 0), p.gravity)), PI)
+		r = Basis(Vector3(p.forward), PI)
 	elif g_old.dot(g_new) < 0.5:
 		r = Basis(g_old.cross(g_new).normalized(), PI / 2)
 
@@ -481,6 +498,7 @@ func respawn(p: Piece) -> void:
 
 	p.cells = cells
 	p.gravity = world.start_gravity
+	p.forward = Vector3i((r * Vector3(p.forward)).round())
 	set_active(p)
 
 	var target := GridMath.cells_center(cells)
@@ -543,19 +561,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		log_action("kocka:%d" % (pieces.find(active) + 1))
 		return
 
-	# Movement keys follow the screen (x = right, y = up), the camera picks the grid direction
-	var g := active.gravity
+	# Movement keys follow the piece's forward, not the camera, so a quick second move
+	# goes where the player planned it even if the camera turned after the first one
+	var up := Vector3(-active.gravity)
+	var f := Vector3(active.forward)
+	var right := f.cross(up)
 	var before := take_snapshot()
 	var moved := true
 
 	if event.is_action_pressed("move_forward"):
-		try_move(active, cam.grid_dir(Vector2(0, 1), g))
+		try_move(active, Vector3i(f.round()))
 	elif event.is_action_pressed("move_back"):
-		try_move(active, cam.grid_dir(Vector2(0, -1), g))
+		try_move(active, Vector3i((-f).round()))
 	elif event.is_action_pressed("move_right"):
-		try_move(active, cam.grid_dir(Vector2(1, 0), g))
+		try_move(active, Vector3i(right.round()))
 	elif event.is_action_pressed("move_left"):
-		try_move(active, cam.grid_dir(Vector2(-1, 0), g))
+		try_move(active, Vector3i((-right).round()))
 	elif event.is_action_pressed("turn_left"):
 		cam.turn()
 		moved = false
@@ -583,7 +604,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func take_snapshot() -> Dictionary:
 	var ps := []
 	for p in pieces:
-		ps.append({ "cells": p.cells.duplicate(), "gravity": p.gravity })
+		ps.append({ "cells": p.cells.duplicate(), "gravity": p.gravity, "forward": p.forward })
 	# The camera view is kept too, so undo does not throw the camera back to its first view
 	return { "pieces": ps, "active": pieces.find(active), "world": world.get_state(), "camera": [cam.yaw, cam.height] }
 
@@ -594,7 +615,7 @@ func apply_snapshot(s: Dictionary) -> void:
 	for d in s["pieces"]:
 		var cs: Array[Vector3i] = []
 		cs.assign(d["cells"])
-		add_piece(cs, d["gravity"])
+		add_piece(cs, d["gravity"], d["forward"])
 	cam.yaw = s["camera"][0]
 	cam.height = s["camera"][1]
 	set_active(pieces[clampi(s["active"], 0, pieces.size() - 1)])
@@ -653,11 +674,12 @@ func state_text() -> String:
 	for c in p.cells:
 		cs.append(cell_str(c))
 		under.append(item_name(world.item_at(GridMath.face_key(c, p.gravity))))
-	return "nivo: %d/%d\nblok: %s, %s\nispod: %s\ngravitacija: %s, kamera: ugao %d, %s" % [
+	return "nivo: %d/%d\nblok: %s, %s\nispod: %s\ngravitacija: %s, napred: %s\nkamera: ugao %d, %s" % [
 		level_index + 1, levels.size(),
 		" ".join(cs), shape,
 		" / ".join(under),
-		dir_name(p.gravity), posmod(cam.yaw, 4), "odozdo" if cam.height == 1 else "odozgo"]
+		dir_name(p.gravity), dir_name(p.forward),
+		posmod(cam.yaw, 4), "odozdo" if cam.height == 1 else "odozgo"]
 
 
 # State plus the whole history, which alone replays the session exactly
