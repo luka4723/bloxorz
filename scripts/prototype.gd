@@ -24,6 +24,8 @@ var gravity := Vector3i(0, -1, 0)
 var forward := Vector3i(1, 0, 0) # camera forward, always perpendicular to gravity
 
 var block: MeshInstance3D
+@onready
+#var cam = $"Camera3D"
 var cam: Camera3D
 var hud: Label
 var msg: Label
@@ -189,17 +191,24 @@ func rotate_cells(cs: Array[Vector3i], pivot: Vector3, axis: Vector3, angle: flo
 # Every move is a rotation around the bottom edge toward d.
 # 90 degrees is a normal roll, 180 degrees wraps over a convex edge,
 # and hitting a wall (concave edge) just switches gravity into the wall.
-func try_move(d: Vector3i) -> void:
+func try_move(d: Vector3i, chained := false) -> void:
 	var up := Vector3(-gravity)
 	var axis := up.cross(Vector3(d))
 	var pivot := roll_pivot(cells, gravity, d)
 	var rolled := rotate_cells(cells, pivot, axis, PI / 2)
 
 	if any_solid(rolled):
-		# Blocked by a wall, stick to it if the wall is big enough
-		if allow_wall_climb and supported(cells, d):
+		# Blokiran zidom: zalepi se i odmah nastavi kotrljanje uz zid
+		if allow_wall_climb and not chained and supported(cells, d):
 			set_gravity(d)
 			update_hud()
+			try_move(forward, true)
+		return
+
+	# Silazak sa zida na pod: blok dodiruje obe ravni, pa se gravitacija
+	# menja zajedno sa potezom (mora pre provere oslonca u staroj gravitaciji)
+	if allow_wall_climb and gravity.y == 0 and d.y < 0 and supported(rolled, d):
+		start_roll(pivot, axis, PI / 2, rolled, d, false)
 		return
 
 	if supported(rolled, gravity):
@@ -214,9 +223,33 @@ func try_move(d: Vector3i) -> void:
 
 	# Nothing holds the block, roll over and fall in the current gravity
 	start_roll(pivot, axis, PI / 2, rolled, gravity, true)
+#func try_move(d: Vector3i) -> void:
+	#var up := Vector3(-gravity)
+	#var axis := up.cross(Vector3(d))
+	#var pivot := roll_pivot(cells, gravity, d)
+	#var rolled := rotate_cells(cells, pivot, axis, PI / 2)
+#
+	#if any_solid(rolled):
+		## Blocked by a wall, stick to it if the wall is big enough
+		#if allow_wall_climb and supported(cells, d):
+			#set_gravity(d)
+			#update_hud()
+		#return
+#
+	#if supported(rolled, gravity):
+		#start_roll(pivot, axis, PI / 2, rolled, gravity, false)
+		#return
+#
+	#if allow_edge_wrap:
+		#var wrapped := rotate_cells(cells, pivot, axis, PI)
+		#if not any_solid(wrapped) and supported(wrapped, -d):
+			#start_roll(pivot, axis, PI, wrapped, -d, false)
+			#return
+#
+	## Nothing holds the block, roll over and fall in the current gravity
+	#start_roll(pivot, axis, PI / 2, rolled, gravity, true)
 
-
-# Rotates the camera forward by the same 90 degree turn that gravity makes
+#staro
 func set_gravity(new_g: Vector3i) -> void:
 	var old_up := Vector3(-gravity)
 	var new_up := Vector3(-new_g)
@@ -225,6 +258,27 @@ func set_gravity(new_g: Vector3i) -> void:
 		var f := Basis(ax.normalized(), PI / 2) * Vector3(forward)
 		forward = Vector3i(f.round())
 	gravity = new_g
+	
+#novo
+#func set_gravity(new_g: Vector3i) -> void:
+	#var old_up := Vector3(-gravity)
+	#var new_up := Vector3(-new_g)
+	#var ax := old_up.cross(new_up)
+	#if ax.length() > 0.1:
+		#var f := Basis(ax.normalized(), PI / 2) * Vector3(forward)
+		#if absf(f.dot(new_up)) > 0.9:
+			#var old_f := Vector3(forward)
+			#if absf(old_f.dot(new_up)) < 0.9:
+				#f = old_f
+			#else:
+				#f = new_up.cross(Vector3.RIGHT)
+				#if f.length_squared() < 0.01:
+					#f = new_up.cross(Vector3.FORWARD)
+		#forward = Vector3i(f.round())
+	## Na zidu kamera uvek gleda odozgo (iznad bloka u svetskim koordinatama)
+	#if new_g.y == 0:
+		#forward = Vector3i(0, -1, 0)
+	#gravity = new_g
 
 
 func start_roll(pivot: Vector3, axis: Vector3, angle: float, new_cells: Array[Vector3i], new_g: Vector3i, then_fall: bool) -> void:
@@ -318,14 +372,28 @@ func snap_block() -> void:
 	var b := block.global_transform.basis
 	block.global_transform = Transform3D(Basis(b.x.round(), b.y.round(), b.z.round()), cells_center(cells))
 
+#staro
+#func camera_target_transform() -> Transform3D:
+	#var up := Vector3(-gravity)
+	#var f := Vector3(forward)
+	#var target := block.global_position
+	#var pos := target - f * 7.0 + up * 6.0
+	#return Transform3D(Basis.looking_at(target - pos, up), pos)
 
+#novo
 func camera_target_transform() -> Transform3D:
 	var up := Vector3(-gravity)
 	var f := Vector3(forward)
 	var target := block.global_position
-	var pos := target - f * 7.0 + up * 6.0
-	return Transform3D(Basis.looking_at(target - pos, up), pos)
-
+	var offset := up * 6.0 - f * 7.0
+	var view_up := up
+	# Zid, a "napred" pokazuje nagore: kamera bi bila ispod poda.
+	# Umesto toga ostaje iznad, a ekranski "gore" je smer kretanja.
+	if absf(up.y) < 0.5 and f.y > 0.5:
+		offset = up * 7.0 + f * 6.0
+		view_up = f
+	var pos := target + offset
+	return Transform3D(Basis.looking_at(target - pos, view_up), pos)
 
 # ---------------------------------------------------------------- input
 
