@@ -291,6 +291,17 @@ func start_roll(pivot: Vector3, axis: Vector3, angle: float, new_cells: Array[Ve
 
 
 func start_fall() -> void:
+	# A lying block hanging half over a ledge first tips over it, then falls
+	if not supported(cells, gravity) and partly_supported(cells, gravity) and not is_standing(cells, gravity):
+		var c := cells[0] if has_plate(cells[0], gravity) else cells[1]
+		var e := cells[0] + cells[1] - c - c # from the supported half to the hanging one
+		var pivot := Vector3(c) + Vector3(e) * 0.5 + Vector3(gravity) * 0.5
+		var axis := Vector3(-gravity).cross(Vector3(e))
+		var tipped := rotate_cells(cells, pivot, axis, PI / 2)
+		if not plate_between(tipped) and not any_solid(tipped):
+			start_roll(pivot, axis, PI / 2, tipped, gravity, true)
+			return
+
 	var cs: Array[Vector3i] = cells.duplicate()
 	var steps := 0
 	var landed := false
