@@ -9,7 +9,7 @@ func _on_prototype_status_changed(piece_index: int, piece_count: int, wall_climb
 	var piece_info := ""
 	if piece_count > 1:
 		piece_info = "\nSpace - promena kocke (%d/%d)" % [piece_index, piece_count]
-	controls.text = "WASD / strelice - kotrljanje\nQ / E - okretanje kamere\nR - restart, Ctrl+Z - korak nazad, C - kopiraj stanje%s\n1 - lepljenje za zid: %s\n2 - prelazak preko ivice: %s\ngravitacija: %s" % [
+	controls.text = "WASD / strelice - kotrljanje\nQ / E - okretanje kamere\nR - restart, N - sledeci nivo, Ctrl+Z - korak nazad, C - kopiraj stanje%s\n1 - lepljenje za zid: %s\n2 - prelazak preko ivice: %s\ngravitacija: %s" % [
 		piece_info,
 		"ON" if wall_climb else "OFF",
 		"ON" if edge_wrap else "OFF",

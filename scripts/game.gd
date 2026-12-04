@@ -45,6 +45,11 @@ const SUN_RETURN_TIME := 1.8  # after a respawn the sun eases back to its normal
 @export var allow_wall_climb := true # rolling into a wall sticks the block to it
 @export var allow_edge_wrap := true  # rolling off an edge wraps onto the side face below
 
+# Levels in play order, winning one loads the next (scenes in levels/)
+@export var levels: Array[PackedScene] = []
+# Index into levels, static so it survives the scene reload
+static var level_index := 0
+
 var pieces: Array[Piece] = []
 var active: Piece
 var game_over := false
@@ -52,14 +57,18 @@ var game_over := false
 var sun_rest := Quaternion.IDENTITY # normal sun direction, the respawn turns the sun and eases it back
 var sun_tween: Tween
 
-@onready var world: World = $Level
+var world: World
 @onready var cam: FollowCamera = $Camera
 @onready var pieces_root: Node3D = $Pieces
 @onready var sun: DirectionalLight3D = $Sun
 
 
 func _ready() -> void:
-	# World has already read its GridMaps, children are ready before their parent
+	# The level is added here, its _ready reads the GridMaps before add_child returns
+	level_index = clampi(level_index, 0, levels.size() - 1)
+	world = levels[level_index].instantiate() as World
+	world.name = "Level"
+	add_child(world)
 	if pending_restore.is_empty():
 		var g := world.start_gravity
 		var p := add_piece(world.start_cells, g, GridMath.pick_forward(Vector3i(1, 0, 0), g))
@@ -382,7 +391,7 @@ func refresh_world() -> void:
 func win() -> void:
 	game_over = true
 	won.emit()
-	get_tree().create_timer(1.2).timeout.connect(restart.bind("R-cilj"))
+	get_tree().create_timer(1.2).timeout.connect(next_level)
 
 
 # Falling into the void drops the full block back onto the spawn point from above.
@@ -466,6 +475,16 @@ func restart(reason := "R") -> void:
 	get_tree().reload_current_scene()
 
 
+# Loads the next level, after the last one it starts over from the first.
+# Undo snapshots belong to the old level, so they are dropped.
+func next_level() -> void:
+	level_index = (level_index + 1) % levels.size()
+	undo_stack.clear()
+	pending_restore = {}
+	log_action("nivo:%d" % (level_index + 1))
+	get_tree().reload_current_scene()
+
+
 func is_busy() -> bool:
 	if game_over:
 		return true
@@ -480,6 +499,9 @@ func is_busy() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("restart"):
 		restart()
+		return
+	if event.is_action_pressed("next_level"):
+		next_level()
 		return
 	if event.is_action_pressed("copy_state"):
 		DisplayServer.clipboard_set(copy_text())
@@ -606,7 +628,8 @@ func state_text() -> String:
 	for c in p.cells:
 		cs.append(cell_str(c))
 		under.append(item_name(world.item_at(GridMath.face_key(c, p.gravity))))
-	return "blok: %s, %s\nispod: %s\ngravitacija: %s, kamera napred: %s" % [
+	return "nivo: %d/%d\nblok: %s, %s\nispod: %s\ngravitacija: %s, kamera napred: %s" % [
+		level_index + 1, levels.size(),
 		" ".join(cs), shape,
 		" / ".join(under),
 		dir_name(p.gravity), dir_name(p.forward)]
