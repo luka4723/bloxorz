@@ -29,7 +29,6 @@ const VOID_FALL_TIME := 1.2   # how long a piece falls into the void before it i
 const VOID_ACCEL := 30.0      # fall acceleration in the void, cells per second squared
 const VOID_MAX_SPEED := 25.0  # terminal speed, the fall keeps this speed through the respawn
 const RESPAWN_HEIGHT := 40.0  # the block reappears this many cells above the spawn point, keep it beyond the fog in main.tscn
-const SUN_RETURN_TIME := 1.8  # after a respawn the sun eases back to its normal direction
 
 # Toggle the two sticking rules to compare how they feel
 @export var allow_wall_climb := true # rolling into a wall sticks the block to it
@@ -39,31 +38,25 @@ var pieces: Array[Piece] = []
 var active: Piece
 var game_over := false
 
-var sun_rest := Quaternion.IDENTITY # normal sun direction, the respawn turns the sun and eases it back
-var sun_tween: Tween
-
 @onready var world: World = $Level
 @onready var cam: FollowCamera = $Camera
 @onready var pieces_root: Node3D = $Pieces
-@onready var sun: DirectionalLight3D = $Sun
 
 
 func _ready() -> void:
 	# World has already read its GridMaps, children are ready before their parent
-	var g := world.start_gravity
-	var p := add_piece(world.start_cells, g, GridMath.pick_forward(Vector3i(1, 0, 0), g))
+	var p := add_piece(world.start_cells, world.start_gravity)
 	set_active(p)
 	refresh_world()
 	world.bridges_ready = true
 	cam.snap_to_target()
-	sun_rest = sun.quaternion
 
 
 # ---------------------------------------------------------------- pieces
 
-func add_piece(cs: Array[Vector3i], g: Vector3i, f: Vector3i) -> Piece:
+func add_piece(cs: Array[Vector3i], g: Vector3i) -> Piece:
 	var p: Piece = PIECE_SCENE.instantiate()
-	p.setup(cs, g, f)
+	p.setup(cs, g)
 	pieces_root.add_child(p)
 	pieces.append(p)
 	return p
@@ -112,7 +105,7 @@ func try_move(p: Piece, d: Vector3i) -> void:
 	if world.front_blocked(p.cells, d) or world.plate_between(rolled) or world.any_solid(rolled):
 		# Blocked by a wall, stick to it if the wall is big enough
 		if allow_wall_climb and world.supported(p.cells, d):
-			set_gravity(p, d)
+			p.gravity = d
 			on_landed(p)
 		else:
 			start_bump(p, pivot, axis, d)
@@ -132,17 +125,6 @@ func try_move(p: Piece, d: Vector3i) -> void:
 
 	# Nothing holds the piece, roll over and fall in the current gravity
 	start_roll(p, pivot, axis, PI / 2, rolled, p.gravity, true)
-
-
-# Rotates the piece's forward by the same 90 degree turn that gravity makes
-func set_gravity(p: Piece, new_g: Vector3i) -> void:
-	var old_up := Vector3(-p.gravity)
-	var new_up := Vector3(-new_g)
-	var ax := old_up.cross(new_up)
-	if ax.length() > 0.1:
-		var f := Basis(ax.normalized(), PI / 2) * Vector3(p.forward)
-		p.forward = Vector3i(f.round())
-	p.gravity = new_g
 
 
 # Reaction to a move that is refused. Only visual, the cells do not change.
@@ -236,7 +218,7 @@ func _tipped_hits(t0: Transform3D, pivot: Vector3, axis: Vector3, angle: float, 
 func start_roll(p: Piece, pivot: Vector3, axis: Vector3, angle: float, new_cells: Array[Vector3i], new_g: Vector3i, then_fall: bool) -> void:
 	# Logic state changes right away, the animation only catches up visually
 	p.cells = new_cells
-	set_gravity(p, new_g)
+	p.gravity = new_g
 	var done := func() -> void:
 		if then_fall:
 			start_fall(p)
@@ -322,12 +304,11 @@ func split(p: Piece, k: Vector3i) -> bool:
 	var targets := world.split_targets(k)
 	if not targets.has("A") or not targets.has("B"):
 		return false
-	var forward := p.forward
 	remove_piece(p)
 	var cells_a: Array[Vector3i] = [targets["A"][0]]
 	var cells_b: Array[Vector3i] = [targets["B"][0]]
-	var a := add_piece(cells_a, targets["A"][1], GridMath.pick_forward(forward, targets["A"][1]))
-	add_piece(cells_b, targets["B"][1], GridMath.pick_forward(forward, targets["B"][1]))
+	var a := add_piece(cells_a, targets["A"][1])
+	add_piece(cells_b, targets["B"][1])
 	set_active(a)
 	return true
 
@@ -343,10 +324,9 @@ func try_merge(p: Piece) -> void:
 		if absi(d.x) + absi(d.y) + absi(d.z) == 1 and Vector3(d).dot(Vector3(p.gravity)) == 0.0:
 			var cs: Array[Vector3i] = [p.cells[0], o.cells[0]]
 			var g := p.gravity
-			var f := p.forward
 			remove_piece(o)
 			remove_piece(p)
-			set_active(add_piece(cs, g, f))
+			set_active(add_piece(cs, g))
 			return
 
 
@@ -371,10 +351,10 @@ func win() -> void:
 
 
 # Falling into the void drops the full block back onto the spawn point from above.
-# It is seamless: the falling piece, the camera and the sun are moved together by one rigid
-# transform (rotation + translation) that turns the old gravity into the spawn gravity.
-# Because they all move the same way, the picture on screen does not change at all, even
-# when the block was falling sideways or up, and the piece keeps its speed and pose.
+# The falling piece is moved by one rigid transform (rotation + translation) that turns
+# the old gravity into the spawn gravity, so it keeps its speed and pose. The camera moves
+# along with it without turning (world up stays up on screen) and picks the view that
+# sees the spawn face.
 # A lying block lands lying across the spawn plate if there is room for it.
 # The level keeps its state (bridges and switches stay as they are), only broken
 # fragile tiles come back, so the level can never become unwinnable.
@@ -389,7 +369,7 @@ func respawn(p: Piece) -> void:
 	var g_new := Vector3(world.start_gravity)
 	var r := Basis.IDENTITY
 	if g_old.dot(g_new) < -0.5:
-		r = Basis(Vector3(p.forward), PI)
+		r = Basis(Vector3(GridMath.pick_forward(Vector3i(1, 0, 0), p.gravity)), PI)
 	elif g_old.dot(g_new) < 0.5:
 		r = Basis(g_old.cross(g_new).normalized(), PI / 2)
 
@@ -424,21 +404,12 @@ func respawn(p: Piece) -> void:
 
 	p.cells = cells
 	p.gravity = world.start_gravity
-	p.forward = Vector3i((r * Vector3(p.forward)).round())
 	set_active(p)
 
-	# Move piece and camera by the same rigid transform, so nothing changes on screen
 	var target := GridMath.cells_center(cells)
 	var top := target - g_new * RESPAWN_HEIGHT
 	p.global_transform = Transform3D(b, top)
-	cam.global_transform = Transform3D(r * cam.global_transform.basis, r * (cam.global_position - old_pos) + top)
-	# The sun turns with them so the lighting on screen does not jump either,
-	# then it slowly returns to its normal direction during the drop
-	sun.quaternion = (r * sun.basis).get_rotation_quaternion()
-	if sun_tween != null and sun_tween.is_valid():
-		sun_tween.kill()
-	sun_tween = create_tween()
-	sun_tween.tween_property(sun, "quaternion", sun_rest, SUN_RETURN_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	cam.shift(top - old_pos)
 
 	p.play_land(target, end_basis, func() -> void: on_landed(p), grow)
 
@@ -471,22 +442,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		set_active(pieces[(i + 1) % pieces.size()])
 		return
 
-	var up := Vector3(-active.gravity)
-	var f := Vector3(active.forward)
-	var right := f.cross(up)
-
+	# Movement keys follow the screen (x = right, y = up), the camera picks the grid direction
+	var g := active.gravity
 	if event.is_action_pressed("move_forward"):
-		try_move(active, Vector3i(f.round()))
+		try_move(active, cam.grid_dir(Vector2(0, 1), g))
 	elif event.is_action_pressed("move_back"):
-		try_move(active, Vector3i((-f).round()))
+		try_move(active, cam.grid_dir(Vector2(0, -1), g))
 	elif event.is_action_pressed("move_right"):
-		try_move(active, Vector3i(right.round()))
+		try_move(active, cam.grid_dir(Vector2(1, 0), g))
 	elif event.is_action_pressed("move_left"):
-		try_move(active, Vector3i((-right).round()))
-	elif event.is_action_pressed("turn_left"):
-		active.forward = Vector3i((Basis(up, PI / 2) * f).round())
-	elif event.is_action_pressed("turn_right"):
-		active.forward = Vector3i((Basis(up, -PI / 2) * f).round())
+		try_move(active, cam.grid_dir(Vector2(-1, 0), g))
+	elif event.is_action_pressed("turn_left") or event.is_action_pressed("turn_right"):
+		cam.toggle_view()
 	elif event.is_action_pressed("toggle_wall_climb"):
 		allow_wall_climb = not allow_wall_climb
 	elif event.is_action_pressed("toggle_edge_wrap"):
