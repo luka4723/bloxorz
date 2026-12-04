@@ -30,27 +30,6 @@ const MAX_FALL := 25
 signal status_changed(piece_index: int, piece_count: int, wall_climb: bool, edge_wrap: bool, gravity: Vector3i)
 signal won
 
-class Piece:
-	var cells: Array[Vector3i] = []
-	var gravity := Vector3i(0, -1, 0)
-	var forward := Vector3i(-1, 0, 0) # camera forward, always perpendicular to gravity
-	var node: MeshInstance3D
-
-	# Animation state ("" means idle)
-	var anim := ""
-	var anim_t := 0.0
-	var anim_dur := 0.0
-	var anim_from: Transform3D
-	var anim_pivot := Vector3.ZERO
-	var anim_axis := Vector3.UP
-	var anim_angle := 0.0
-	var anim_to_pos := Vector3.ZERO
-	var after_anim: Callable
-
-	func is_small() -> bool:
-		return cells.size() == 1
-
-
 # face key -> { "item": int, "grid": GridMap, "cell": Vector3i }
 var faces := {}
 # cell -> { "item": int, "grid": GridMap } for cubes, pieces can never enter these cells
@@ -66,8 +45,10 @@ var active: Piece
 var game_over := false
 
 @onready var cam: Camera3D = $Camera
-var mat_active: StandardMaterial3D
-var mat_idle: StandardMaterial3D
+@onready var pieces_root: Node3D = $Pieces
+
+const PIECE_SCENE := preload("res://scenes/piece.tscn")
+
 var base_plate_mesh: BoxMesh
 var base_plate_mat: StandardMaterial3D
 
@@ -149,8 +130,6 @@ func add_base_plate(c: Vector3i, ob: Basis) -> void:
 
 func build_visuals() -> void:
 	
-	mat_active = make_mat(Color(0.95, 0.6, 0.15))
-	mat_idle = make_mat(Color(0.6, 0.4, 0.15))
 	base_plate_mesh = BoxMesh.new()
 	base_plate_mesh.size = Vector3(0.98, 0.2, 0.98)
 	base_plate_mat = make_mat(Color(0.5, 0.53, 0.59))
@@ -165,32 +144,23 @@ func make_mat(color: Color) -> StandardMaterial3D:
 # ---------------------------------------------------------------- pieces
 
 func add_piece(cs: Array[Vector3i], g: Vector3i, f: Vector3i) -> Piece:
-	var p := Piece.new()
-	p.cells = cs.duplicate()
-	p.gravity = g
-	p.forward = f
-	p.node = MeshInstance3D.new()
-	var m := BoxMesh.new()
-	# Slightly smaller than the cells, plates and cubes end exactly at the cell faces
-	m.size = Vector3(0.96, 0.96, 0.96) if p.is_small() else Vector3(0.96, 1.96, 0.96)
-	p.node.mesh = m
-	p.node.material_override = mat_idle
-	add_child(p.node)
-	p.node.global_transform = Transform3D(GridMath.basis_for_cells(p.cells), GridMath.cells_center(p.cells))
+	var p: Piece = PIECE_SCENE.instantiate()
+	p.setup(cs, g, f)
+	pieces_root.add_child(p)
 	pieces.append(p)
 	return p
 
 
 func remove_piece(p: Piece) -> void:
 	pieces.erase(p)
-	p.node.queue_free()
+	p.queue_free()
 
 
 func set_active(p: Piece) -> void:
-	if active != null and is_instance_valid(active.node):
-		active.node.material_override = mat_idle
+	if active != null and is_instance_valid(active):
+			active.set_highlighted(false)
 	active = p
-	p.node.material_override = mat_active
+	p.set_highlighted(true)
 	update_hud()
 
 
@@ -317,22 +287,15 @@ func set_gravity(p: Piece, new_g: Vector3i) -> void:
 
 
 func start_roll(p: Piece, pivot: Vector3, axis: Vector3, angle: float, new_cells: Array[Vector3i], new_g: Vector3i, then_fall: bool) -> void:
-	p.anim = "roll"
-	p.anim_t = 0.0
-	p.anim_dur = ROLL_TIME * angle / (PI / 2)
-	p.anim_from = p.node.global_transform
-	p.anim_pivot = pivot
-	p.anim_axis = axis.normalized()
-	p.anim_angle = angle
 	# Logic state changes right away, the animation only catches up visually
 	p.cells = new_cells
 	set_gravity(p, new_g)
-	p.after_anim = func() -> void:
-		if then_fall:
-			start_fall(p)
-		else:
-			p.anim = ""
-			on_landed(p)
+	var done := func() -> void:
+			if then_fall:
+					start_fall(p)
+			else:
+					on_landed(p)
+	p.play_roll(pivot, axis, angle, ROLL_TIME * angle / (PI / 2), done)
 
 
 func start_fall(p: Piece) -> void:
@@ -362,22 +325,16 @@ func start_fall(p: Piece) -> void:
 		cs = next
 		steps += 1
 
-	p.anim = "fall"
-	p.anim_t = 0.0
-	p.anim_from = p.node.global_transform
+	var done := func() -> void:
+			if landed:
+					p.cells = cs
+					on_landed(p)
+			else:
+					lose()
 	if landed:
-		p.anim_to_pos = GridMath.cells_center(cs)
-		p.anim_dur = maxf(steps, 1) * FALL_STEP_TIME
+			p.play_fall(GridMath.cells_center(cs), maxf(steps, 1) * FALL_STEP_TIME, done)
 	else:
-		p.anim_to_pos = p.anim_from.origin + Vector3(p.gravity) * 15.0
-		p.anim_dur = 0.8
-	p.after_anim = func() -> void:
-		if landed:
-			p.cells = cs
-			p.anim = ""
-			on_landed(p)
-		else:
-			lose()
+			p.play_fall(p.global_position + Vector3(p.gravity) * 15.0, 0.8, done)
 
 
 # Called whenever a piece comes to rest on new faces (after a roll, a fall or sticking to a wall)
@@ -493,7 +450,7 @@ func refresh_world() -> void:
 	for gm in groups:
 		update_bridges(gm, groups[gm])
 	for p in pieces.duplicate():
-		if p.anim == "" and not supported(p.cells, p.gravity):
+		if not p.is_animating() and not supported(p.cells, p.gravity):
 			start_fall(p)
 	update_hud()
 
@@ -518,7 +475,7 @@ func is_busy() -> bool:
 	if game_over:
 		return true
 	for p in pieces:
-		if p.anim != "":
+		if p.is_animating():
 			return true
 	return false
 
@@ -526,43 +483,15 @@ func is_busy() -> bool:
 # ---------------------------------------------------------------- frame loop
 
 func _process(delta: float) -> void:
-	for p in pieces.duplicate():
-		animate_piece(p, delta)
-
 	if active != null:
 		var k := 1.0 - exp(-6.0 * delta)
 		cam.global_transform = cam.global_transform.interpolate_with(camera_target_transform(), k)
 
 
-func animate_piece(p: Piece, delta: float) -> void:
-	if p.anim == "roll":
-		p.anim_t = minf(p.anim_t + delta / p.anim_dur, 1.0)
-		var e := ease_in_out(p.anim_t)
-		p.node.global_transform = p.anim_from.translated(-p.anim_pivot).rotated(p.anim_axis, p.anim_angle * e).translated(p.anim_pivot)
-		if p.anim_t >= 1.0:
-			snap_piece(p)
-			p.after_anim.call()
-	elif p.anim == "fall":
-		p.anim_t = minf(p.anim_t + delta / p.anim_dur, 1.0)
-		p.node.global_position = p.anim_from.origin.lerp(p.anim_to_pos, p.anim_t * p.anim_t)
-		if p.anim_t >= 1.0:
-			p.after_anim.call()
-
-
-func ease_in_out(t: float) -> float:
-	return t * t * (3.0 - 2.0 * t)
-
-
-# Removes float drift after a rotation
-func snap_piece(p: Piece) -> void:
-	var b := p.node.global_transform.basis
-	p.node.global_transform = Transform3D(Basis(b.x.round(), b.y.round(), b.z.round()), GridMath.cells_center(p.cells))
-
-
 func camera_target_transform() -> Transform3D:
 	var up := Vector3(-active.gravity)
 	var f := Vector3(active.forward)
-	var target := active.node.global_position
+	var target := active.global_position
 	var pos := target - f * 7.0 + up * 6.0
 	return Transform3D(Basis.looking_at(target - pos, up), pos)
 

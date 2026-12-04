@@ -87,5 +87,7 @@ offset_right = 52.0
 offset_bottom = 213.0
 theme_override_font_sizes/font_size = 32
 
+[node name="Pieces" type="Node3D" parent="." unique_id=125694611]
+
 [connection signal="status_changed" from="." to="HUD" method="_on_prototype_status_changed"]
 [connection signal="won" from="." to="HUD" method="_on_prototype_won"]
