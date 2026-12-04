@@ -45,6 +45,8 @@ var game_over := false
 
 func _ready() -> void:
 	# World has already read its GridMaps, children are ready before their parent
+	cam.world = world
+	cam.pieces = pieces # the same array, so the camera always sees the current pieces
 	var p := add_piece(world.start_cells, world.start_gravity)
 	set_active(p)
 	refresh_world()
