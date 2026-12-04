@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://csjilx8628n3l" path="res://scripts/prototype.gd" id="1_proto"]
 [ext_resource type="MeshLibrary" uid="uid://cbg4mpb0pnmg7" path="res://levels/tiles.tres" id="2_tiles"]
 [ext_resource type="Script" uid="uid://ba11bpnp5l2n3" path="res://scripts/link_group.gd" id="3_link"]
+[ext_resource type="Script" uid="uid://dt1htti3lmoam" path="res://scripts/hud.gd" id="4_sdrrl"]
 
 [sub_resource type="Environment" id="Environment_bk0gq"]
 background_mode = 1
@@ -71,6 +72,7 @@ shadow_enabled = true
 fov = 60.0
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=572679305]
+script = ExtResource("4_sdrrl")
 
 [node name="Controls" type="Label" parent="HUD" unique_id=131842375]
 offset_left = 12.0
@@ -84,3 +86,6 @@ offset_top = 190.0
 offset_right = 52.0
 offset_bottom = 213.0
 theme_override_font_sizes/font_size = 32
+
+[connection signal="status_changed" from="." to="HUD" method="_on_prototype_status_changed"]
+[connection signal="won" from="." to="HUD" method="_on_prototype_won"]

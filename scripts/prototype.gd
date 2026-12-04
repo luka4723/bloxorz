@@ -27,6 +27,8 @@ const MAX_FALL := 25
 @export var allow_wall_climb := true # rolling into a wall sticks the block to it
 @export var allow_edge_wrap := true  # rolling off an edge wraps onto the side face below
 
+signal status_changed(piece_index: int, piece_count: int, wall_climb: bool, edge_wrap: bool, gravity: Vector3i)
+signal won
 
 class Piece:
 	var cells: Array[Vector3i] = []
@@ -64,8 +66,6 @@ var active: Piece
 var game_over := false
 
 @onready var cam: Camera3D = $Camera
-@onready var hud: Label = $HUD/Controls
-@onready var msg: Label = $HUD/Message
 var mat_active: StandardMaterial3D
 var mat_idle: StandardMaterial3D
 var base_plate_mesh: BoxMesh
@@ -500,7 +500,7 @@ func refresh_world() -> void:
 
 func win() -> void:
 	game_over = true
-	msg.text = "Pobeda!"
+	won.emit()
 	get_tree().create_timer(1.2).timeout.connect(restart)
 
 
@@ -606,13 +606,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		update_hud()
 
 func update_hud() -> void:
-	if hud == null or active == null:
+	if active == null:
 		return
-	var piece_info := ""
-	if pieces.size() > 1:
-		piece_info = "\nSpace - promena kocke (%d/%d)" % [pieces.find(active) + 1, pieces.size()]
-	hud.text = "WASD / strelice - kotrljanje\nQ / E - okretanje kamere\nR - restart%s\n1 - lepljenje za zid: %s\n2 - prelazak preko ivice: %s\ngravitacija: %s" % [
-		piece_info,
-		"ON" if allow_wall_climb else "OFF",
-		"ON" if allow_edge_wrap else "OFF",
-		str(active.gravity)]
+	status_changed.emit(pieces.find(active) + 1, pieces.size(), allow_wall_climb, allow_edge_wrap, active.gravity)
