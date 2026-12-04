@@ -92,28 +92,36 @@ func occupied_by_other(p: Piece, cs: Array[Vector3i]) -> bool:
 # Every move is a rotation around the bottom edge toward d.
 # 90 degrees is a normal roll, 180 degrees wraps over a convex edge,
 # and hitting a wall (concave edge) just switches gravity into the wall.
-func try_move(p: Piece, d: Vector3i) -> void:
+# Returns false if the piece did not move. climbing is set for the second half of a
+# wall climb, then a refused move only returns false and the caller does the bump.
+func try_move(p: Piece, d: Vector3i, climbing := false) -> bool:
 	var up := Vector3(-p.gravity)
 	var axis := up.cross(Vector3(d))
 	var pivot := GridMath.roll_pivot(p.cells, p.gravity, d)
 	var rolled := GridMath.rotate_cells(p.cells, pivot, axis, PI / 2)
 
 	if occupied_by_other(p, rolled):
-		start_bump(p, pivot, axis, d)
-		return
+		if not climbing:
+			start_bump(p, pivot, axis, d)
+		return false
 
 	if world.front_blocked(p.cells, d) or world.plate_between(rolled) or world.any_solid(rolled):
-		# Blocked by a wall, stick to it if the wall is big enough
-		if allow_wall_climb and world.supported(p.cells, d):
+		# Blocked by a wall the piece already touches. If it is big enough the piece
+		# sticks to it and in the same move rolls on along the wall, away from the
+		# surface it came from. If that roll is refused nothing changes.
+		if not climbing and allow_wall_climb and world.supported(p.cells, d):
+			var old_g := p.gravity
 			p.gravity = d
-			on_landed(p)
-		else:
+			if try_move(p, -old_g, true):
+				return true
+			p.gravity = old_g
+		if not climbing:
 			start_bump(p, pivot, axis, d)
-		return
+		return false
 
 	if world.supported(rolled, p.gravity):
 		start_roll(p, pivot, axis, PI / 2, rolled, p.gravity, false)
-		return
+		return true
 
 	# Wrapping over the edge only works if nothing is under the rolled position,
 	# otherwise the piece would swing through that plate
@@ -121,10 +129,11 @@ func try_move(p: Piece, d: Vector3i) -> void:
 		var wrapped := GridMath.rotate_cells(p.cells, pivot, axis, PI)
 		if not world.plate_between(wrapped) and not world.any_solid(wrapped) and not occupied_by_other(p, wrapped) and world.supported(wrapped, -d):
 			start_roll(p, pivot, axis, PI, wrapped, -d, false)
-			return
+			return true
 
 	# Nothing holds the piece, roll over and fall in the current gravity
 	start_roll(p, pivot, axis, PI / 2, rolled, p.gravity, true)
+	return true
 
 
 # Reaction to a move that is refused. Only visual, the cells do not change.
@@ -452,8 +461,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		try_move(active, cam.grid_dir(Vector2(1, 0), g))
 	elif event.is_action_pressed("move_left"):
 		try_move(active, cam.grid_dir(Vector2(-1, 0), g))
-	elif event.is_action_pressed("turn_left") or event.is_action_pressed("turn_right"):
-		cam.toggle_view()
+	elif event.is_action_pressed("turn_left"):
+		cam.toggle_side()
+	elif event.is_action_pressed("turn_right"):
+		cam.toggle_height()
 	elif event.is_action_pressed("toggle_wall_climb"):
 		allow_wall_climb = not allow_wall_climb
 	elif event.is_action_pressed("toggle_edge_wrap"):
