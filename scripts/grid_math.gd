@@ -75,3 +75,31 @@ static func pick_forward(preferred: Vector3i, g: Vector3i) -> Vector3i:
 		if Vector3(d).dot(Vector3(g)) == 0.0:
 			return d
 	return preferred
+
+
+# Separating axis test between a rotated box (transform t, half size half) and an AABB.
+# Boxes that only touch do not count as overlapping.
+static func box_overlaps_aabb(t: Transform3D, half: Vector3, box: AABB) -> bool:
+	var a_axes: Array[Vector3] = [t.basis.x.normalized(), t.basis.y.normalized(), t.basis.z.normalized()]
+	var a_half: Array[float] = [half.x, half.y, half.z]
+	var b_axes: Array[Vector3] = [Vector3.RIGHT, Vector3.UP, Vector3.BACK]
+	var bh := box.size * 0.5
+	var b_half: Array[float] = [bh.x, bh.y, bh.z]
+	var offset := box.get_center() - t.origin
+	var axes: Array[Vector3] = []
+	axes.append_array(a_axes)
+	axes.append_array(b_axes)
+	for i in 3:
+		for j in 3:
+			var c := a_axes[i].cross(b_axes[j])
+			if c.length_squared() > 0.000001:
+				axes.append(c.normalized())
+	for l in axes:
+		var ra := 0.0
+		var rb := 0.0
+		for i in 3:
+			ra += a_half[i] * absf(a_axes[i].dot(l))
+			rb += b_half[i] * absf(b_axes[i].dot(l))
+		if absf(offset.dot(l)) >= ra + rb:
+			return false
+	return true

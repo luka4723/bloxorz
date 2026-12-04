@@ -15,6 +15,22 @@ const FALL_STEP_TIME := 0.05
 const MAX_FALL := 25
 const PIECE_SCENE := preload("res://scenes/piece.tscn")
 
+# Leaning toward a wall that does not accept the block: it tips until it touches and comes back
+const BUMP_TIME := 0.14             # duration for a tiny lean, bigger leans take longer
+const BUMP_TIME_PER_RAD := 0.35     # extra time per radian of lean
+const BUMP_MAX_ANGLE := PI / 4      # lean limit when nothing is touched earlier
+const BUMP_OVER_ANGLE := 0.44       # limit when leaning over the top of a short wall (about 25 degrees)
+const BUMP_MIN_LEAN := 0.14         # smaller leans are not worth showing (about 8 degrees), try another reaction
+const BUMP_MARGIN := 0.02           # radians to stop before actually touching, about 1 degree
+const SQUASH_AMOUNT := 0.15         # when there is no room to lean, the piece squashes this much against the wall
+
+# Falling into the void and back onto the spawn point
+const VOID_FALL_TIME := 1.2   # how long a piece falls into the void before it is moved above the spawn
+const VOID_ACCEL := 30.0      # fall acceleration in the void, cells per second squared
+const VOID_MAX_SPEED := 25.0  # terminal speed, the fall keeps this speed through the respawn
+const RESPAWN_HEIGHT := 40.0  # the block reappears this many cells above the spawn point, keep it beyond the fog in main.tscn
+const SUN_RETURN_TIME := 1.8  # after a respawn the sun eases back to its normal direction
+
 # Toggle the two sticking rules to compare how they feel
 @export var allow_wall_climb := true # rolling into a wall sticks the block to it
 @export var allow_edge_wrap := true  # rolling off an edge wraps onto the side face below
@@ -23,9 +39,13 @@ var pieces: Array[Piece] = []
 var active: Piece
 var game_over := false
 
+var sun_rest := Quaternion.IDENTITY # normal sun direction, the respawn turns the sun and eases it back
+var sun_tween: Tween
+
 @onready var world: World = $Level
 @onready var cam: FollowCamera = $Camera
 @onready var pieces_root: Node3D = $Pieces
+@onready var sun: DirectionalLight3D = $Sun
 
 
 func _ready() -> void:
@@ -34,7 +54,9 @@ func _ready() -> void:
 	var p := add_piece(world.start_cells, g, GridMath.pick_forward(Vector3i(1, 0, 0), g))
 	set_active(p)
 	refresh_world()
+	world.bridges_ready = true
 	cam.snap_to_target()
+	sun_rest = sun.quaternion
 
 
 # ---------------------------------------------------------------- pieces
@@ -84,6 +106,7 @@ func try_move(p: Piece, d: Vector3i) -> void:
 	var rolled := GridMath.rotate_cells(p.cells, pivot, axis, PI / 2)
 
 	if occupied_by_other(p, rolled):
+		start_bump(p, pivot, axis, d)
 		return
 
 	if world.front_blocked(p.cells, d) or world.plate_between(rolled) or world.any_solid(rolled):
@@ -91,6 +114,8 @@ func try_move(p: Piece, d: Vector3i) -> void:
 		if allow_wall_climb and world.supported(p.cells, d):
 			set_gravity(p, d)
 			on_landed(p)
+		else:
+			start_bump(p, pivot, axis, d)
 		return
 
 	if world.supported(rolled, p.gravity):
@@ -118,6 +143,94 @@ func set_gravity(p: Piece, new_g: Vector3i) -> void:
 		var f := Basis(ax.normalized(), PI / 2) * Vector3(p.forward)
 		p.forward = Vector3i(f.round())
 	p.gravity = new_g
+
+
+# Reaction to a move that is refused. Only visual, the cells do not change.
+# 1. If there is room, the piece tips toward d around its bottom edge until it touches
+#    whatever blocks it, then comes back.
+# 2. If the wall is right against it but lower than the piece, it leans over the top
+#    edge of the wall instead (the bottom slides back a little).
+# 3. If it cannot lean at all, it squashes against the wall and springs back.
+func start_bump(p: Piece, pivot: Vector3, axis: Vector3, d: Vector3i) -> void:
+	var a := axis.normalized()
+	var angle := touch_angle(p, pivot, a) - BUMP_MARGIN
+	if angle < BUMP_MIN_LEAN:
+		var over = lean_over_pivot(p, d)
+		if over != null:
+			var over_angle := minf(touch_angle(p, over, a) - BUMP_MARGIN, BUMP_OVER_ANGLE)
+			if over_angle >= BUMP_MIN_LEAN:
+				pivot = over
+				angle = over_angle
+
+	if angle >= BUMP_MIN_LEAN:
+		p.play_bump(pivot, a, angle, BUMP_TIME + BUMP_TIME_PER_RAD * angle)
+	else:
+		# Squash toward d, the face touching the wall stays in place
+		var dv := Vector3(d)
+		var b := p.global_transform.basis
+		var half := p.half_size()
+		var extent := absf(b.x.dot(dv)) * half.x + absf(b.y.dot(dv)) * half.y + absf(b.z.dot(dv)) * half.z
+		p.play_squash(p.global_position + dv * extent, dv, SQUASH_AMOUNT, BUMP_TIME + 0.06)
+
+
+# Top edge of a wall that touches the front of the piece lower than the piece itself,
+# or null if there is no such wall. Used to lean over short walls.
+func lean_over_pivot(p: Piece, d: Vector3i) -> Variant:
+	var up := Vector3(-p.gravity)
+	var front: Array[Vector3i] = []
+	for c in p.cells:
+		if not p.cells.has(c + d):
+			front.append(c)
+	front.sort_custom(func(x: Vector3i, y: Vector3i) -> bool: return Vector3(x).dot(up) < Vector3(y).dot(up))
+	var top := -1
+	for i in front.size():
+		var c := front[i]
+		var blocked := world.has_plate(c, d) or world.solid.has(c + d)
+		for o in pieces:
+			if o != p and o.cells.has(c + d):
+				blocked = true
+		if blocked:
+			top = i
+	# Needs a free part of the piece above the highest blocked one
+	if top == -1 or top == front.size() - 1:
+		return null
+	if Vector3(front[top + 1] - front[top]).dot(up) <= 0.0:
+		return null
+	return Vector3(front[top]) + Vector3(d) * 0.5 + up * 0.5
+
+
+# Largest angle the piece can tip around pivot before it touches a plate, a cube or another piece.
+# Obstacles are boxes, the piece is a rotated box, they are tested exactly (separating axes),
+# and the angle is found by bisection (tipping further only ever touches more).
+func touch_angle(p: Piece, pivot: Vector3, axis: Vector3) -> float:
+	var half := p.half_size()
+	var boxes := world.obstacle_boxes(pivot, 3.0)
+	for o in pieces:
+		if o == p:
+			continue
+		for c in o.cells:
+			boxes.append(AABB(Vector3(c) - Vector3(0.48, 0.48, 0.48), Vector3(0.96, 0.96, 0.96)))
+
+	var t0 := p.global_transform
+	if not _tipped_hits(t0, pivot, axis, BUMP_MAX_ANGLE, boxes, half):
+		return BUMP_MAX_ANGLE
+	var lo := 0.0
+	var hi := BUMP_MAX_ANGLE
+	for i in 10:
+		var mid := (lo + hi) * 0.5
+		if _tipped_hits(t0, pivot, axis, mid, boxes, half):
+			hi = mid
+		else:
+			lo = mid
+	return lo
+
+
+func _tipped_hits(t0: Transform3D, pivot: Vector3, axis: Vector3, angle: float, boxes: Array[AABB], half: Vector3) -> bool:
+	var t := t0.translated(-pivot).rotated(axis, angle).translated(pivot)
+	for b in boxes:
+		if GridMath.box_overlaps_aabb(t, half, b):
+			return true
+	return false
 
 
 func start_roll(p: Piece, pivot: Vector3, axis: Vector3, angle: float, new_cells: Array[Vector3i], new_g: Vector3i, then_fall: bool) -> void:
@@ -159,16 +272,19 @@ func start_fall(p: Piece) -> void:
 		cs = next
 		steps += 1
 
+	if not landed:
+		# Into the void, keeps falling for a while and then respawns
+		var to_spawn := func() -> void:
+			# Skipped if another piece already triggered a respawn and removed this one
+			if pieces.has(p):
+				respawn(p)
+		p.play_void(Vector3(p.gravity), VOID_ACCEL, VOID_MAX_SPEED, VOID_FALL_TIME, to_spawn)
+		return
+
 	var done := func() -> void:
-		if landed:
-			p.cells = cs
-			on_landed(p)
-		else:
-			lose()
-	if landed:
-		p.play_fall(GridMath.cells_center(cs), maxf(steps, 1) * FALL_STEP_TIME, done)
-	else:
-		p.play_fall(p.global_position + Vector3(p.gravity) * 15.0, 0.8, done)
+		p.cells = cs
+		on_landed(p)
+	p.play_fall(GridMath.cells_center(cs), maxf(steps, 1) * FALL_STEP_TIME, done)
 
 
 # ---------------------------------------------------------------- rules
@@ -254,12 +370,80 @@ func win() -> void:
 	get_tree().create_timer(1.2).timeout.connect(restart)
 
 
-func lose() -> void:
-	game_over = true
-	restart.call_deferred()
+# Falling into the void drops the full block back onto the spawn point from above.
+# It is seamless: the falling piece, the camera and the sun are moved together by one rigid
+# transform (rotation + translation) that turns the old gravity into the spawn gravity.
+# Because they all move the same way, the picture on screen does not change at all, even
+# when the block was falling sideways or up, and the piece keeps its speed and pose.
+# A lying block lands lying across the spawn plate if there is room for it.
+# The level keeps its state (bridges and switches stay as they are), only broken
+# fragile tiles come back, so the level can never become unwinnable.
+func respawn(p: Piece) -> void:
+	for o in pieces.duplicate():
+		if o != p:
+			remove_piece(o)
+	world.restore_broken_tiles()
+
+	# Rotation that turns the old gravity into the spawn gravity
+	var g_old := Vector3(p.gravity)
+	var g_new := Vector3(world.start_gravity)
+	var r := Basis.IDENTITY
+	if g_old.dot(g_new) < -0.5:
+		r = Basis(Vector3(p.forward), PI)
+	elif g_old.dot(g_new) < 0.5:
+		r = Basis(g_old.cross(g_new).normalized(), PI / 2)
+
+	var old_pos := p.global_position
+	var b := r * p.global_transform.basis
+	b = Basis(b.x.round(), b.y.round(), b.z.round())
+
+	# Choose where it lands, keeping the pose it falls in when possible
+	var spawn: Vector3i = world.start_cells[0] # the cell standing on the start plate
+	var cells: Array[Vector3i] = world.start_cells.duplicate()
+	var end_basis := b
+	var grow := false
+	if p.is_small():
+		# A small cube from a split grows back into the full block during the drop.
+		# A cube looks the same in every pose, so it can take the standing pose right away.
+		end_basis = GridMath.basis_for_cells(cells)
+		b = end_basis
+		grow = true
+	elif absf(b.y.dot(g_new)) < 0.5:
+		# Lying: put the other half on whichever side of the spawn has a plate under it
+		var axis := Vector3i(b.y.round())
+		var found := false
+		for d in [axis, -axis]:
+			var other: Vector3i = spawn + d
+			if world.has_plate(other, world.start_gravity) and not world.solid.has(other):
+				cells = [spawn, other]
+				found = true
+				break
+		if not found:
+			# No room to lie down, turn upright during the drop
+			end_basis = GridMath.basis_for_cells(cells)
+
+	p.cells = cells
+	p.gravity = world.start_gravity
+	p.forward = Vector3i((r * Vector3(p.forward)).round())
+	set_active(p)
+
+	# Move piece and camera by the same rigid transform, so nothing changes on screen
+	var target := GridMath.cells_center(cells)
+	var top := target - g_new * RESPAWN_HEIGHT
+	p.global_transform = Transform3D(b, top)
+	cam.global_transform = Transform3D(r * cam.global_transform.basis, r * (cam.global_position - old_pos) + top)
+	# The sun turns with them so the lighting on screen does not jump either,
+	# then it slowly returns to its normal direction during the drop
+	sun.quaternion = (r * sun.basis).get_rotation_quaternion()
+	if sun_tween != null and sun_tween.is_valid():
+		sun_tween.kill()
+	sun_tween = create_tween()
+	sun_tween.tween_property(sun, "quaternion", sun_rest, SUN_RETURN_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+	p.play_land(target, end_basis, func() -> void: on_landed(p), grow)
 
 
-# Reloading the scene restores broken tiles, bridges and pieces
+# R key and winning reload the scene, which resets everything including bridges
 func restart() -> void:
 	get_tree().reload_current_scene()
 
