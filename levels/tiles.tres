@@ -1,4 +1,4 @@
-[gd_resource type="MeshLibrary" format=3 uid="uid://cvfuumnllpph6"]
+[gd_resource type="MeshLibrary" format=3 uid="uid://cbg4mpb0pnmg7"]
 
 [sub_resource type="StandardMaterial3D" id="mat_floor"]
 albedo_color = Color(0.5, 0.53, 0.59, 1)
@@ -14,6 +14,28 @@ albedo_color = Color(0.85, 0.2, 0.2, 1)
 material = SubResource("mat_goal")
 size = Vector3(0.98, 0.2, 0.98)
 
+[sub_resource type="StandardMaterial3D" id="mat_split"]
+albedo_color = Color(0.6, 0.3, 0.85, 1)
+
+[sub_resource type="TorusMesh" id="mesh_split"]
+material = SubResource("mat_split")
+inner_radius = 0.2
+outer_radius = 0.38
+
+[sub_resource type="StandardMaterial3D" id="mat_target_a"]
+albedo_color = Color(0.72, 0.55, 0.95, 1)
+
+[sub_resource type="BoxMesh" id="mesh_target_a"]
+material = SubResource("mat_target_a")
+size = Vector3(0.98, 0.2, 0.98)
+
+[sub_resource type="StandardMaterial3D" id="mat_target_b"]
+albedo_color = Color(0.95, 0.5, 0.75, 1)
+
+[sub_resource type="BoxMesh" id="mesh_target_b"]
+material = SubResource("mat_target_b")
+size = Vector3(0.98, 0.2, 0.98)
+
 [sub_resource type="StandardMaterial3D" id="mat_start"]
 albedo_color = Color(0.25, 0.7, 0.35, 1)
 
@@ -26,26 +48,68 @@ albedo_color = Color(0.4, 0.43, 0.5, 1)
 
 [sub_resource type="BoxMesh" id="mesh_cube"]
 material = SubResource("mat_cube")
-size = Vector3(1.2, 1.2, 1.2)
+
+[sub_resource type="StandardMaterial3D" id="mat_fragile"]
+albedo_color = Color(0.95, 0.5, 0.1, 1)
+
+[sub_resource type="BoxMesh" id="mesh_fragile"]
+material = SubResource("mat_fragile")
+size = Vector3(0.98, 0.2, 0.98)
+
+[sub_resource type="StandardMaterial3D" id="mat_fragile_cube"]
+albedo_color = Color(0.85, 0.42, 0.08, 1)
+
+[sub_resource type="BoxMesh" id="mesh_fragile_cube"]
+material = SubResource("mat_fragile_cube")
+
+[sub_resource type="StandardMaterial3D" id="mat_soft"]
+albedo_color = Color(0.95, 0.85, 0.2, 1)
+
+[sub_resource type="CylinderMesh" id="mesh_soft"]
+material = SubResource("mat_soft")
+top_radius = 0.33
+bottom_radius = 0.33
+height = 0.1
+
+[sub_resource type="StandardMaterial3D" id="mat_heavy"]
+albedo_color = Color(0.75, 0.35, 0.15, 1)
+
+[sub_resource type="BoxMesh" id="mesh_heavy"]
+material = SubResource("mat_heavy")
+size = Vector3(0.55, 0.1, 0.55)
+
+[sub_resource type="StandardMaterial3D" id="mat_signal"]
+albedo_color = Color(0.2, 0.8, 0.9, 1)
+
+[sub_resource type="PrismMesh" id="mesh_signal"]
+material = SubResource("mat_signal")
+size = Vector3(0.7, 0.7, 0.1)
+
+[sub_resource type="StandardMaterial3D" id="mat_bridge"]
+albedo_color = Color(0.3, 0.55, 0.85, 1)
+
+[sub_resource type="BoxMesh" id="mesh_bridge"]
+material = SubResource("mat_bridge")
+size = Vector3(0.98, 0.2, 0.98)
 
 [resource]
 item/0/name = "Floor"
 item/0/mesh = SubResource("mesh_floor")
-item/0/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+item/0/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
 item/0/mesh_cast_shadow = 1
 item/0/shapes = []
 item/0/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 item/0/navigation_layers = 1
 item/1/name = "Goal"
 item/1/mesh = SubResource("mesh_goal")
-item/1/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+item/1/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
 item/1/mesh_cast_shadow = 1
 item/1/shapes = []
 item/1/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 item/1/navigation_layers = 1
 item/2/name = "Start"
 item/2/mesh = SubResource("mesh_start")
-item/2/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+item/2/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
 item/2/mesh_cast_shadow = 1
 item/2/shapes = []
 item/2/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
@@ -57,3 +121,66 @@ item/3/mesh_cast_shadow = 1
 item/3/shapes = []
 item/3/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 item/3/navigation_layers = 1
+item/4/name = "Fragile"
+item/4/mesh = SubResource("mesh_fragile")
+item/4/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+item/4/mesh_cast_shadow = 1
+item/4/shapes = []
+item/4/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/4/navigation_layers = 1
+item/5/name = "Fragile Cube"
+item/5/mesh = SubResource("mesh_fragile_cube")
+item/5/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/5/mesh_cast_shadow = 1
+item/5/shapes = []
+item/5/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/5/navigation_layers = 1
+item/6/name = "Soft Switch"
+item/6/mesh = SubResource("mesh_soft")
+item/6/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+item/6/mesh_cast_shadow = 1
+item/6/shapes = []
+item/6/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/6/navigation_layers = 1
+item/7/name = "Heavy Switch"
+item/7/mesh = SubResource("mesh_heavy")
+item/7/mesh_transform = Transform3D(0.7071068, 0, -0.7071068, 0, 1, 0, 0.7071068, 0, 0.7071068, 0, -0.5, 0)
+item/7/mesh_cast_shadow = 1
+item/7/shapes = []
+item/7/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/7/navigation_layers = 1
+item/8/name = "Signal Switch"
+item/8/mesh = SubResource("mesh_signal")
+item/8/mesh_transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, -0.5, 0)
+item/8/mesh_cast_shadow = 1
+item/8/shapes = []
+item/8/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/8/navigation_layers = 1
+item/9/name = "Bridge"
+item/9/mesh = SubResource("mesh_bridge")
+item/9/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+item/9/mesh_cast_shadow = 1
+item/9/shapes = []
+item/9/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/9/navigation_layers = 1
+item/10/name = "Split Switch"
+item/10/mesh = SubResource("mesh_split")
+item/10/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+item/10/mesh_cast_shadow = 1
+item/10/shapes = []
+item/10/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/10/navigation_layers = 1
+item/11/name = "Split A"
+item/11/mesh = SubResource("mesh_target_a")
+item/11/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+item/11/mesh_cast_shadow = 1
+item/11/shapes = []
+item/11/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/11/navigation_layers = 1
+item/12/name = "Split B"
+item/12/mesh = SubResource("mesh_target_b")
+item/12/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+item/12/mesh_cast_shadow = 1
+item/12/shapes = []
+item/12/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/12/navigation_layers = 1

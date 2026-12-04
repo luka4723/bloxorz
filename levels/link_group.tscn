@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/link_group.gd" id="1_link"]
+[ext_resource type="MeshLibrary" path="res://levels/tiles.tres" id="2_tiles"]
+
+[node name="LinkGroup" type="GridMap"]
+mesh_library = ExtResource("2_tiles")
+cell_size = Vector3(1, 1, 1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, -0.5, -0.5)
+script = ExtResource("1_link")
