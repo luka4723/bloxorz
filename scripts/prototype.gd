@@ -58,6 +58,10 @@ var anim_angle := 0.0
 var anim_to_pos := Vector3.ZERO
 var after_anim: Callable
 
+# Every action since the game started, as world directions, so a session can be replayed exactly
+var history: Array[String] = []
+const HUD_HISTORY := 20 # how many of the last actions the HUD shows
+
 
 func _ready() -> void:
 	build_level()
@@ -126,7 +130,7 @@ func build_visuals() -> void:
 	hud.position = Vector2(12, 10)
 	layer.add_child(hud)
 	msg = Label.new()
-	msg.position = Vector2(12, 150)
+	msg.position = Vector2(12, 400)
 	msg.add_theme_font_size_override("font_size", 32)
 	layer.add_child(msg)
 
@@ -137,7 +141,9 @@ func make_mat(color: Color) -> StandardMaterial3D:
 	return m
 
 
-func reset_level() -> void:
+func reset_level(reason := "R") -> void:
+	if not history.is_empty():
+		log_action(reason)
 	cells = start_cells.duplicate()
 	gravity = start_gravity
 	forward = start_forward
@@ -231,6 +237,7 @@ func rotate_cells(cs: Array[Vector3i], pivot: Vector3, axis: Vector3, angle: flo
 # 90 degrees is a normal roll, 180 degrees wraps over a convex edge,
 # and hitting a wall (concave edge) just switches gravity into the wall.
 func try_move(d: Vector3i) -> void:
+	log_action(dir_name(d))
 	var up := Vector3(-gravity)
 	var axis := up.cross(Vector3(d))
 	var pivot := roll_pivot(cells, gravity, d)
@@ -327,9 +334,10 @@ func start_fall() -> void:
 		if landed:
 			cells = cs
 			anim = ""
+			update_hud()
 			check_win()
 		else:
-			reset_level()
+			reset_level("R-pad")
 
 
 func check_win() -> void:
@@ -339,7 +347,7 @@ func check_win() -> void:
 	if faces.get(under, -1) == Tile.GOAL:
 		msg.text = "Pobeda!"
 		anim = "win"
-		get_tree().create_timer(1.2).timeout.connect(reset_level)
+		get_tree().create_timer(1.2).timeout.connect(reset_level.bind("R-cilj"))
 
 
 # ---------------------------------------------------------------- frame loop
@@ -389,6 +397,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if key.keycode == KEY_R:
 		reset_level()
 		return
+	if key.keycode == KEY_C:
+		DisplayServer.clipboard_set(state_text(-1))
+		msg.text = "Stanje kopirano"
+		get_tree().create_timer(1.5).timeout.connect(func() -> void:
+			if msg.text == "Stanje kopirano":
+				msg.text = "")
+		return
 	if anim != "":
 		return
 
@@ -410,13 +425,56 @@ func _unhandled_input(event: InputEvent) -> void:
 			forward = Vector3i((Basis(up, -PI / 2) * f).round())
 		KEY_1:
 			allow_wall_climb = not allow_wall_climb
+			log_action("zid:" + on_off(allow_wall_climb))
 		KEY_2:
 			allow_edge_wrap = not allow_edge_wrap
+			log_action("ivica:" + on_off(allow_edge_wrap))
 	update_hud()
 
 
+# ---------------------------------------------------------------- state display
+
+func log_action(a: String) -> void:
+	history.append(a)
+	print(a)
+
+
+func on_off(v: bool) -> String:
+	return "ON" if v else "OFF"
+
+
+# World axis name of a unit direction, e.g. Vector3i(0, -1, 0) -> "-Y"
+func dir_name(v: Vector3i) -> String:
+	for i in 3:
+		if v[i] != 0:
+			return ("+" if v[i] > 0 else "-") + "XYZ"[i]
+	return "0"
+
+
+func cell_str(c: Vector3i) -> String:
+	return "(%d, %d, %d)" % [c.x, c.y, c.z]
+
+
+# Full logic state. The history alone replays the session exactly,
+# the rest is a snapshot of where it ended. last_n < 0 means the whole history.
+func state_text(last_n: int) -> String:
+	var shape := "stoji" if is_standing(cells, gravity) else "lezi"
+	var under := []
+	for c in cells:
+		var t: int = faces.get(face_key(c, gravity), -1)
+		under.append("cilj" if t == Tile.GOAL else ("plocica" if t == Tile.FLOOR else "prazno"))
+	var shown := history if last_n < 0 or history.size() <= last_n else history.slice(history.size() - last_n)
+	var prefix := "" if shown.size() == history.size() else "... "
+	return "blok: %s %s, %s\nispod: %s / %s\ngravitacija: %s, kamera napred: %s\nanimacija: %s\npotezi (%d): %s%s" % [
+		cell_str(cells[0]), cell_str(cells[1]), shape,
+		under[0], under[1],
+		dir_name(gravity), dir_name(forward),
+		anim if anim != "" else "-",
+		history.size(), prefix, " ".join(shown)]
+
+
 func update_hud() -> void:
-	hud.text = "WASD / strelice - kotrljanje\nQ / E - okretanje kamere\nR - restart\n1 - lepljenje za zid: %s\n2 - prelazak preko ivice: %s\ngravitacija: %s" % [
-		"ON" if allow_wall_climb else "OFF",
-		"ON" if allow_edge_wrap else "OFF",
-		str(gravity)]
+	hud.text = "WASD / strelice - kotrljanje\nQ / E - okretanje kamere\nR - restart, C - kopiraj stanje\n1 - lepljenje za zid: %s\n2 - prelazak preko ivice: %s\n\n%s" % [
+		on_off(allow_wall_climb),
+		on_off(allow_edge_wrap),
+		state_text(HUD_HISTORY)]
