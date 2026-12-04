@@ -71,6 +71,21 @@ func _read_grid(gm: GridMap) -> void:
 					var dk := GridMath.face_key(c, d)
 					if not faces.has(dk):
 						faces[dk] = { "item": item, "grid": gm, "cell": c }
+			Tiles.START_CUBE, Tiles.GOAL_CUBE:
+				# A full cube like Tiles.CUBE, but its top face is the start or the goal.
+				# Top is the side the plate version would be walked on from, so rotating
+				# the cube in the GridMap moves the special face like it moves a plate.
+				solid[c] = { "item": Tiles.CUBE, "grid": gm }
+				var top := -n
+				var special := Tiles.START if item == Tiles.START_CUBE else Tiles.GOAL
+				for d in GridMath.DIRS:
+					var dk := GridMath.face_key(c, d)
+					if not faces.has(dk):
+						faces[dk] = { "item": special if d == top else Tiles.CUBE, "grid": gm, "cell": c }
+				if item == Tiles.START_CUBE:
+					# The block starts standing on top of the cube
+					start_cells = [c + top, c + top * 2]
+					start_gravity = n
 			Tiles.BRIDGE:
 				# Bridges become separate nodes so each one can be animated,
 				# the GridMap cell is only used to paint them in the editor.

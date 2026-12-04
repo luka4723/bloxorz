@@ -33,6 +33,7 @@ const BUMP_OVER_ANGLE := 0.44       # limit when leaning over the top of a short
 const BUMP_MIN_LEAN := 0.14         # smaller leans are not worth showing (about 8 degrees), try another reaction
 const BUMP_MARGIN := 0.02           # radians to stop before actually touching, about 1 degree
 const SQUASH_AMOUNT := 0.15         # when there is no room to lean, the piece squashes this much against the wall
+const SWEEP_STEP := PI / 36         # rolls are checked for collisions every 5 degrees along the way
 
 # Falling into the void and back onto the spawn point
 const VOID_FALL_TIME := 1.2   # how long a piece falls into the void before it is moved above the spawn
@@ -142,6 +143,12 @@ func try_move(p: Piece, d: Vector3i) -> void:
 			start_bump(p, pivot, axis, d)
 		return
 
+	# The landing cells are free, but the roll itself must not swing through anything
+	# on the way (e.g. a cube above the landing spot that the top of the block would hit)
+	if sweep_hit_angle(p, pivot, axis, 0.0, PI / 2) >= 0.0:
+		start_bump(p, pivot, axis, d)
+		return
+
 	if world.supported(rolled, p.gravity):
 		start_roll(p, pivot, axis, PI / 2, rolled, p.gravity, false)
 		return
@@ -150,7 +157,8 @@ func try_move(p: Piece, d: Vector3i) -> void:
 	# otherwise the piece would swing through that plate
 	if allow_edge_wrap and not world.partly_supported(rolled, p.gravity):
 		var wrapped := GridMath.rotate_cells(p.cells, pivot, axis, PI)
-		if not world.plate_between(wrapped) and not world.any_solid(wrapped) and not occupied_by_other(p, wrapped) and world.supported(wrapped, -d):
+		if not world.plate_between(wrapped) and not world.any_solid(wrapped) and not occupied_by_other(p, wrapped) and world.supported(wrapped, -d) \
+				and sweep_hit_angle(p, pivot, axis, PI / 2, PI) < 0.0:
 			start_roll(p, pivot, axis, PI, wrapped, -d, false)
 			return
 
@@ -228,13 +236,7 @@ func lean_over_pivot(p: Piece, d: Vector3i) -> Variant:
 # and the angle is found by bisection (tipping further only ever touches more).
 func touch_angle(p: Piece, pivot: Vector3, axis: Vector3) -> float:
 	var half := p.half_size()
-	var boxes := world.obstacle_boxes(pivot, 3.0)
-	for o in pieces:
-		if o == p:
-			continue
-		for c in o.cells:
-			boxes.append(AABB(Vector3(c) - Vector3(0.48, 0.48, 0.48), Vector3(0.96, 0.96, 0.96)))
-
+	var boxes := _obstacles_near(p, pivot)
 	var t0 := p.global_transform
 	if not _tipped_hits(t0, pivot, axis, BUMP_MAX_ANGLE, boxes, half):
 		return BUMP_MAX_ANGLE
@@ -247,6 +249,44 @@ func touch_angle(p: Piece, pivot: Vector3, axis: Vector3) -> float:
 		else:
 			lo = mid
 	return lo
+
+
+# First angle between from and to at which tipping around pivot hits something,
+# or -1.0 if the whole rotation is free. Checked in small steps, because something
+# in the middle of the swing can be hit even when the start and the end are free,
+# then the first hit is narrowed down by bisection.
+func sweep_hit_angle(p: Piece, pivot: Vector3, axis: Vector3, from: float, to: float) -> float:
+	var half := p.half_size()
+	var boxes := _obstacles_near(p, pivot)
+	var t0 := p.global_transform
+	var a := axis.normalized()
+	var prev := from
+	var angle := from
+	while angle < to - 0.0001:
+		angle = minf(angle + SWEEP_STEP, to)
+		if _tipped_hits(t0, pivot, a, angle, boxes, half):
+			var lo := prev
+			var hi := angle
+			for i in 8:
+				var mid := (lo + hi) * 0.5
+				if _tipped_hits(t0, pivot, a, mid, boxes, half):
+					hi = mid
+				else:
+					lo = mid
+			return lo
+		prev = angle
+	return -1.0
+
+
+# Plates, cubes and other pieces near pivot as boxes, for the collision tests above
+func _obstacles_near(p: Piece, pivot: Vector3) -> Array[AABB]:
+	var boxes := world.obstacle_boxes(pivot, 3.0)
+	for o in pieces:
+		if o == p:
+			continue
+		for c in o.cells:
+			boxes.append(AABB(Vector3(c) - Vector3(0.48, 0.48, 0.48), Vector3(0.96, 0.96, 0.96)))
+	return boxes
 
 
 func _tipped_hits(t0: Transform3D, pivot: Vector3, axis: Vector3, angle: float, boxes: Array[AABB], half: Vector3) -> bool:

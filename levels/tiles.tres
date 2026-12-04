@@ -92,6 +92,20 @@ albedo_color = Color(0.3, 0.55, 0.85, 1)
 material = SubResource("mat_bridge")
 size = Vector3(0.98, 0.2, 0.98)
 
+[sub_resource type="StandardMaterial3D" id="mat_start_cube"]
+albedo_color = Color(0.25, 0.7, 0.35, 1)
+
+[sub_resource type="BoxMesh" id="mesh_start_cube"]
+material = SubResource("mat_start_cube")
+size = Vector3(1, 1, 1)
+
+[sub_resource type="StandardMaterial3D" id="mat_goal_cube"]
+albedo_color = Color(0.85, 0.2, 0.2, 1)
+
+[sub_resource type="BoxMesh" id="mesh_goal_cube"]
+material = SubResource("mat_goal_cube")
+size = Vector3(1, 1, 1)
+
 [resource]
 item/0/name = "Floor"
 item/0/mesh = SubResource("mesh_floor")
@@ -184,3 +198,17 @@ item/12/mesh_cast_shadow = 1
 item/12/shapes = []
 item/12/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 item/12/navigation_layers = 1
+item/13/name = "Start Cube"
+item/13/mesh = SubResource("mesh_start_cube")
+item/13/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/13/mesh_cast_shadow = 1
+item/13/shapes = []
+item/13/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/13/navigation_layers = 1
+item/14/name = "Goal Cube"
+item/14/mesh = SubResource("mesh_goal_cube")
+item/14/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/14/mesh_cast_shadow = 1
+item/14/shapes = []
+item/14/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/14/navigation_layers = 1
