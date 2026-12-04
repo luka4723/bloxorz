@@ -5,6 +5,7 @@
 [ext_resource type="Script" uid="uid://c1h6o7nf1s35l" path="res://scripts/follow_camera.gd" id="3_tefeu"]
 [ext_resource type="Script" uid="uid://dt1htti3lmoam" path="res://scripts/hud.gd" id="4_o6xl0"]
 [ext_resource type="PackedScene" path="res://levels/level_02.tscn" id="5_lvl02"]
+[ext_resource type="PackedScene" path="res://levels/level_03.tscn" id="6_lvl03"]
 
 [sub_resource type="Environment" id="Environment_bk0gq"]
 background_mode = 1
@@ -21,7 +22,7 @@ fog_depth_end = 42.0
 
 [node name="Main" type="Node3D" unique_id=1771224444]
 script = ExtResource("1_jyhfs")
-levels = Array[PackedScene]([ExtResource("2_tbgi4"), ExtResource("5_lvl02")])
+levels = Array[PackedScene]([ExtResource("2_tbgi4"), ExtResource("5_lvl02"), ExtResource("6_lvl03")])
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=476001588]
 environment = SubResource("Environment_bk0gq")
