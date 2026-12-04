@@ -7,6 +7,9 @@ extends Node3D
 @export var active_material: StandardMaterial3D
 @export var idle_material: StandardMaterial3D
 
+# Part of a bump or squash spent moving into the wall, the rest is coming back
+const BUMP_HIT := 0.35
+
 var cells: Array[Vector3i] = []
 var gravity := Vector3i(0, -1, 0)
 var forward := Vector3i(-1, 0, 0) # camera forward, always perpendicular to gravity
@@ -23,6 +26,17 @@ var _axis := Vector3.UP
 var _angle := 0.0
 var _to_pos := Vector3.ZERO
 var _on_done: Callable
+
+# Void fall and the drop back onto the spawn point
+var _speed := 0.0
+var _accel := 0.0
+var _max_speed := 0.0
+var _dir := Vector3.DOWN
+var _land_target := Vector3.ZERO
+var _land_total := 0.0
+var _from_rot := Quaternion.IDENTITY
+var _to_rot := Quaternion.IDENTITY
+var _grow := false # a small cube grows into the full block during the drop
 
 
 # Call before add_child, _ready uses these values
@@ -52,6 +66,15 @@ func set_highlighted(on: bool) -> void:
 	model.material_override = active_material if on else idle_material
 
 
+func half_size() -> Vector3:
+	return (model.mesh as BoxMesh).size * 0.5
+
+
+# Model height along its long axis, 0.96 for a small cube and 1.96 for the full block
+func _set_model_height(h: float) -> void:
+	(model.mesh as BoxMesh).size = Vector3(0.96, h, 0.96)
+
+
 # Rotates around pivot, then calls on_done
 func play_roll(pivot: Vector3, axis: Vector3, angle: float, duration: float, on_done: Callable) -> void:
 	_start("roll", duration, on_done)
@@ -66,6 +89,46 @@ func play_fall(to_pos: Vector3, duration: float, on_done: Callable) -> void:
 	_to_pos = to_pos
 
 
+# Tips toward a wall by angle around pivot and comes back, only visual
+func play_bump(pivot: Vector3, axis: Vector3, angle: float, duration: float) -> void:
+	_start("bump", duration, Callable())
+	_pivot = pivot
+	_axis = axis.normalized()
+	_angle = angle
+
+
+# Squashes against a wall in direction dir and springs back, the face at anchor stays in place
+func play_squash(anchor: Vector3, dir: Vector3, amount: float, duration: float) -> void:
+	_start("squash", duration, Callable())
+	_pivot = anchor
+	_axis = dir
+	_angle = amount
+
+
+# Keeps falling in direction dir, speeding up to max_speed, then calls on_done
+func play_void(dir: Vector3, accel: float, max_speed: float, duration: float, on_done: Callable) -> void:
+	_start("void", duration, on_done)
+	_dir = dir
+	_accel = accel
+	_max_speed = max_speed
+	_speed = 0.0
+
+
+# Continues the void fall with the same speed until reaching target, turning toward end_basis
+# on the way. With grow a small cube stretches into the full block while it falls.
+# Call right after moving the piece above the target.
+func play_land(target: Vector3, end_basis: Basis, on_done: Callable, grow := false) -> void:
+	var speed := _speed
+	_start("land", 0.0, on_done)
+	_speed = speed
+	_grow = grow
+	_dir = (target - global_position).normalized()
+	_land_target = target
+	_land_total = global_position.distance_to(target)
+	_from_rot = global_transform.basis.get_rotation_quaternion()
+	_to_rot = end_basis.get_rotation_quaternion()
+
+
 func _start(kind: String, duration: float, on_done: Callable) -> void:
 	_anim = kind
 	_t = 0.0
@@ -75,20 +138,74 @@ func _start(kind: String, duration: float, on_done: Callable) -> void:
 
 
 func _process(delta: float) -> void:
-	if _anim == "":
-		return
+	match _anim:
+		"":
+			return
+		"void":
+			_speed = minf(_speed + _accel * delta, _max_speed)
+			global_position += _dir * _speed * delta
+			_t += delta
+			if _t >= _dur:
+				_done()
+			return
+		"land":
+			_speed = minf(_speed + _accel * delta, _max_speed)
+			var step := _speed * delta
+			var remaining := (_land_target - global_position).dot(_dir)
+			if step >= remaining:
+				global_transform = Transform3D(Basis(_to_rot), _land_target)
+				if _grow:
+					_set_model_height(1.96)
+				_done()
+			else:
+				var w := clampf(1.0 - (remaining - step) / _land_total, 0.0, 1.0)
+				global_transform = Transform3D(Basis(_from_rot.slerp(_to_rot, w)), global_position + _dir * step)
+				if _grow:
+					_set_model_height(lerpf(0.96, 1.96, w))
+			return
+
 	_t = minf(_t + delta / _dur, 1.0)
-	if _anim == "roll":
-		var e := _t * _t * (3.0 - 2.0 * _t) # ease in out
-		global_transform = _from.translated(-_pivot).rotated(_axis, _angle * e).translated(_pivot)
-	else:
-		global_position = _from.origin.lerp(_to_pos, _t * _t)
+	match _anim:
+		"roll":
+			var e := _t * _t * (3.0 - 2.0 * _t) # ease in out
+			global_transform = _from.translated(-_pivot).rotated(_axis, _angle * e).translated(_pivot)
+		"fall":
+			global_position = _from.origin.lerp(_to_pos, _t * _t)
+		"bump":
+			global_transform = _from.translated(-_pivot).rotated(_axis, _angle * _bump_profile(_t)).translated(_pivot)
+		"squash":
+			var amount := _bump_profile(_t)
+			# Shorter along the push direction, a little wider across it
+			var along := 1.0 - _angle * amount
+			var across := 1.0 + _angle * 0.5 * amount
+			var dv := _axis
+			var sq := Basis(
+				Vector3(across, 0, 0) + (along - across) * dv.x * dv,
+				Vector3(0, across, 0) + (along - across) * dv.y * dv,
+				Vector3(0, 0, across) + (along - across) * dv.z * dv)
+			global_transform = Transform3D(sq * _from.basis, _pivot + sq * (_from.origin - _pivot))
 	if _t >= 1.0:
 		if _anim == "roll":
 			_snap()
-		# Cleared before the callback, it may start the next animation right away
-		_anim = ""
+		elif _anim == "bump" or _anim == "squash":
+			global_transform = _from
+		_done()
+
+
+func _done() -> void:
+	# Cleared before the callback, it may start the next animation right away
+	_anim = ""
+	if _on_done.is_valid():
 		_on_done.call()
+
+
+# 0 -> 1 -> 0: speeds up toward the wall, touches it at the peak and springs straight back
+func _bump_profile(t: float) -> float:
+	if t < BUMP_HIT:
+		var u := t / BUMP_HIT
+		return u * u
+	var v := (t - BUMP_HIT) / (1.0 - BUMP_HIT)
+	return (1.0 - v) * (1.0 - v)
 
 
 # Removes float drift after a rotation
