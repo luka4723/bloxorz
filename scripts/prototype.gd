@@ -27,31 +27,6 @@ const MAX_FALL := 25
 @export var allow_wall_climb := true # rolling into a wall sticks the block to it
 @export var allow_edge_wrap := true  # rolling off an edge wraps onto the side face below
 
-# Item ids in levels/tiles.tres (order of items in the MeshLibrary)
-const ITEM_FLOOR := 0
-const ITEM_GOAL := 1
-const ITEM_START := 2
-const ITEM_CUBE := 3
-const ITEM_FRAGILE := 4
-const ITEM_FRAGILE_CUBE := 5
-const ITEM_SOFT := 6
-const ITEM_HEAVY := 7
-const ITEM_SIGNAL := 8
-const ITEM_BRIDGE := 9
-const ITEM_SPLIT := 10
-const ITEM_TARGET_A := 11
-const ITEM_TARGET_B := 12
-
-# Same values as LinkGroup.Mode in scripts/link_group.gd
-const MODE_TOGGLE := 0
-const MODE_ON := 1
-const MODE_OFF := 2
-
-const DIRS: Array[Vector3i] = [
-	Vector3i(1, 0, 0), Vector3i(-1, 0, 0),
-	Vector3i(0, 1, 0), Vector3i(0, -1, 0),
-	Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
-
 
 class Piece:
 	var cells: Array[Vector3i] = []
@@ -100,7 +75,7 @@ var base_plate_mat: StandardMaterial3D
 func _ready() -> void:
 	build_visuals()
 	build_level()
-	var p := add_piece(start_cells, start_gravity, pick_forward(Vector3i(1, 0, 0), start_gravity))
+	var p := add_piece(start_cells, start_gravity, GridMath.pick_forward(Vector3i(1, 0, 0), start_gravity))
 	set_active(p)
 	refresh_world()
 	cam.global_transform = camera_target_transform()
@@ -112,7 +87,7 @@ func build_level() -> void:
 	for node in find_children("*", "GridMap"):
 		var gm := node as GridMap
 		var g := {
-			"mode": MODE_TOGGLE,
+			"mode": LinkGroup.Mode.TOGGLE,
 			"on": false,
 			"bridges": [], # [{ "cell", "ori", "key" }]
 			"signals": [], # face keys
@@ -133,33 +108,33 @@ func build_level() -> void:
 			var ob := gm.get_basis_with_orthogonal_index(ori)
 			# Plates lie on the bottom face of their cell, the orientation moves them to another face
 			var n := Vector3i((ob * Vector3.DOWN).round())
-			var k := face_key(c, n)
+			var k := GridMath.face_key(c, n)
 			match item:
-				ITEM_CUBE, ITEM_FRAGILE_CUBE:
+				Tiles.CUBE, Tiles.FRAGILE_CUBE:
 					# A cube fills its cell and all six of its faces are walkable
 					solid[c] = { "item": item, "grid": gm }
-					for d in DIRS:
-						var dk := face_key(c, d)
+					for d in GridMath.DIRS:
+						var dk := GridMath.face_key(c, d)
 						if not faces.has(dk):
 							faces[dk] = { "item": item, "grid": gm, "cell": c }
-				ITEM_BRIDGE:
+				Tiles.BRIDGE:
 					# Bridge faces are added and removed by update_bridges
 					g["bridges"].append({ "cell": c, "ori": ori, "key": k })
 				_:
 					# A plate overrides a cube face it lies on (so a goal plate on a cube works)
 					faces[k] = { "item": item, "grid": gm, "cell": c }
 					match item:
-						ITEM_START:
+						Tiles.START:
 							# The block starts standing on the start plate, gravity points into the plate
 							start_cells = [c, c - n]
 							start_gravity = n
-						ITEM_SIGNAL:
+						Tiles.SIGNAL:
 							g["signals"].append(k)
-						ITEM_TARGET_A:
+						Tiles.TARGET_A:
 							g["targets"]["A"] = [c, n]
-						ITEM_TARGET_B:
+						Tiles.TARGET_B:
 							g["targets"]["B"] = [c, n]
-					if item in [ITEM_SOFT, ITEM_HEAVY, ITEM_SIGNAL, ITEM_SPLIT]:
+					if item in [Tiles.SOFT, Tiles.HEAVY, Tiles.SIGNAL, Tiles.SPLIT]:
 						add_base_plate(c, ob)
 
 
@@ -201,7 +176,7 @@ func add_piece(cs: Array[Vector3i], g: Vector3i, f: Vector3i) -> Piece:
 	p.node.mesh = m
 	p.node.material_override = mat_idle
 	add_child(p.node)
-	p.node.global_transform = Transform3D(basis_for_cells(p.cells), cells_center(p.cells))
+	p.node.global_transform = Transform3D(GridMath.basis_for_cells(p.cells), GridMath.cells_center(p.cells))
 	pieces.append(p)
 	return p
 
@@ -219,34 +194,11 @@ func set_active(p: Piece) -> void:
 	update_hud()
 
 
-# Model rotation whose local Y (the long axis of the mesh) matches the cells
-func basis_for_cells(cs: Array[Vector3i]) -> Basis:
-	if cs.size() < 2:
-		return Basis.IDENTITY
-	var axis := Vector3(cs[1] - cs[0])
-	if absf(axis.dot(Vector3.UP)) > 0.5:
-		return Basis.IDENTITY
-	return Basis(Vector3.UP.cross(axis).normalized(), PI / 2)
-
-
-# Keeps the preferred forward if it is perpendicular to gravity, otherwise picks one that is
-func pick_forward(preferred: Vector3i, g: Vector3i) -> Vector3i:
-	if Vector3(preferred).dot(Vector3(g)) == 0.0:
-		return preferred
-	for d in DIRS:
-		if Vector3(d).dot(Vector3(g)) == 0.0:
-			return d
-	return preferred
-
-
 # ---------------------------------------------------------------- grid helpers
-
-func face_key(c: Vector3i, n: Vector3i) -> Vector3i:
-	return c * 2 + n
 
 
 func has_plate(c: Vector3i, n: Vector3i) -> bool:
-	return faces.has(face_key(c, n))
+	return faces.has(GridMath.face_key(c, n))
 
 
 func item_at(k: Vector3i) -> int:
@@ -286,28 +238,10 @@ func front_blocked(cs: Array[Vector3i], d: Vector3i) -> bool:
 	return false
 
 
-func cells_center(cs: Array[Vector3i]) -> Vector3:
-	var sum := Vector3.ZERO
-	for c in cs:
-		sum += Vector3(c)
-	return sum / cs.size()
-
-
-# Standing means the full block's long axis is parallel to gravity
-func is_standing(cs: Array[Vector3i], g: Vector3i) -> bool:
-	return cs.size() == 2 and absf(Vector3(cs[1] - cs[0]).dot(Vector3(g))) > 0.5
-
-
-func bottom_cell(cs: Array[Vector3i], g: Vector3i) -> Vector3i:
-	if cs.size() == 2 and Vector3(cs[1]).dot(Vector3(g)) > Vector3(cs[0]).dot(Vector3(g)):
-		return cs[1]
-	return cs[0]
-
-
 # Small cubes and standing blocks need one plate under them, lying blocks need a plate under both halves
 func supported(cs: Array[Vector3i], g: Vector3i) -> bool:
-	if cs.size() == 1 or is_standing(cs, g):
-		return has_plate(bottom_cell(cs, g), g)
+	if cs.size() == 1 or GridMath.is_standing(cs, g):
+		return has_plate(GridMath.bottom_cell(cs, g), g)
 	return has_plate(cs[0], g) and has_plate(cs[1], g)
 
 
@@ -322,36 +256,15 @@ func partly_supported(cs: Array[Vector3i], g: Vector3i) -> bool:
 # Faces the piece is resting on
 func resting_faces(p: Piece) -> Array[Vector3i]:
 	var keys: Array[Vector3i] = []
-	if p.is_small() or is_standing(p.cells, p.gravity):
-		keys.append(face_key(bottom_cell(p.cells, p.gravity), p.gravity))
+	if p.is_small() or GridMath.is_standing(p.cells, p.gravity):
+		keys.append(GridMath.face_key(GridMath.bottom_cell(p.cells, p.gravity), p.gravity))
 	else:
 		for c in p.cells:
-			keys.append(face_key(c, p.gravity))
+			keys.append(GridMath.face_key(c, p.gravity))
 	var out: Array[Vector3i] = []
 	for k in keys:
 		if faces.has(k):
 			out.append(k)
-	return out
-
-
-# The piece's bottom edge on the side it is rolling toward
-func roll_pivot(cs: Array[Vector3i], g: Vector3i, d: Vector3i) -> Vector3:
-	var span := Vector3.ZERO
-	if cs.size() == 2:
-		span = Vector3(cs[1] - cs[0])
-	var dv := Vector3(d)
-	var gv := Vector3(g)
-	var half_d := 0.5 + absf(span.dot(dv)) * 0.5
-	var half_g := 0.5 + absf(span.dot(gv)) * 0.5
-	return cells_center(cs) + dv * half_d + gv * half_g
-
-
-func rotate_cells(cs: Array[Vector3i], pivot: Vector3, axis: Vector3, angle: float) -> Array[Vector3i]:
-	var b := Basis(axis.normalized(), angle)
-	var out: Array[Vector3i] = []
-	for c in cs:
-		var p := b * (Vector3(c) - pivot) + pivot
-		out.append(Vector3i(p.round()))
 	return out
 
 
@@ -363,8 +276,8 @@ func rotate_cells(cs: Array[Vector3i], pivot: Vector3, axis: Vector3, angle: flo
 func try_move(p: Piece, d: Vector3i) -> void:
 	var up := Vector3(-p.gravity)
 	var axis := up.cross(Vector3(d))
-	var pivot := roll_pivot(p.cells, p.gravity, d)
-	var rolled := rotate_cells(p.cells, pivot, axis, PI / 2)
+	var pivot := GridMath.roll_pivot(p.cells, p.gravity, d)
+	var rolled := GridMath.rotate_cells(p.cells, pivot, axis, PI / 2)
 
 	if occupied_by_other(p, rolled):
 		return
@@ -383,7 +296,7 @@ func try_move(p: Piece, d: Vector3i) -> void:
 	# Wrapping over the edge only works if nothing is under the rolled position,
 	# otherwise the piece would swing through that plate
 	if allow_edge_wrap and not partly_supported(rolled, p.gravity):
-		var wrapped := rotate_cells(p.cells, pivot, axis, PI)
+		var wrapped := GridMath.rotate_cells(p.cells, pivot, axis, PI)
 		if not plate_between(wrapped) and not any_solid(wrapped) and not occupied_by_other(p, wrapped) and supported(wrapped, -d):
 			start_roll(p, pivot, axis, PI, wrapped, -d, false)
 			return
@@ -424,12 +337,12 @@ func start_roll(p: Piece, pivot: Vector3, axis: Vector3, angle: float, new_cells
 
 func start_fall(p: Piece) -> void:
 	# A lying block hanging half over a ledge first tips over it, then falls
-	if p.cells.size() == 2 and not supported(p.cells, p.gravity) and partly_supported(p.cells, p.gravity) and not is_standing(p.cells, p.gravity):
+	if p.cells.size() == 2 and not supported(p.cells, p.gravity) and partly_supported(p.cells, p.gravity) and not GridMath.is_standing(p.cells, p.gravity):
 		var c: Vector3i = p.cells[0] if has_plate(p.cells[0], p.gravity) else p.cells[1]
 		var e := p.cells[0] + p.cells[1] - c - c # from the supported half to the hanging one
 		var pivot := Vector3(c) + Vector3(e) * 0.5 + Vector3(p.gravity) * 0.5
 		var axis := Vector3(-p.gravity).cross(Vector3(e))
-		var tipped := rotate_cells(p.cells, pivot, axis, PI / 2)
+		var tipped := GridMath.rotate_cells(p.cells, pivot, axis, PI / 2)
 		if not plate_between(tipped) and not any_solid(tipped) and not occupied_by_other(p, tipped):
 			start_roll(p, pivot, axis, PI / 2, tipped, p.gravity, true)
 			return
@@ -453,7 +366,7 @@ func start_fall(p: Piece) -> void:
 	p.anim_t = 0.0
 	p.anim_from = p.node.global_transform
 	if landed:
-		p.anim_to_pos = cells_center(cs)
+		p.anim_to_pos = GridMath.cells_center(cs)
 		p.anim_dur = maxf(steps, 1) * FALL_STEP_TIME
 	else:
 		p.anim_to_pos = p.anim_from.origin + Vector3(p.gravity) * 15.0
@@ -469,25 +382,25 @@ func start_fall(p: Piece) -> void:
 
 # Called whenever a piece comes to rest on new faces (after a roll, a fall or sticking to a wall)
 func on_landed(p: Piece) -> void:
-	var full_standing := not p.is_small() and is_standing(p.cells, p.gravity)
+	var full_standing := not p.is_small() and GridMath.is_standing(p.cells, p.gravity)
 	if full_standing:
-		var k := face_key(bottom_cell(p.cells, p.gravity), p.gravity)
+		var k := GridMath.face_key(GridMath.bottom_cell(p.cells, p.gravity), p.gravity)
 		var item := item_at(k)
-		if item == ITEM_FRAGILE or item == ITEM_FRAGILE_CUBE:
+		if item == Tiles.FRAGILE or item == Tiles.FRAGILE_CUBE:
 			# Fragile tiles only break under the full block standing upright
 			break_face(k)
 			start_fall(p)
 			return
-		if item == ITEM_GOAL:
+		if item == Tiles.GOAL:
 			win()
 			return
-		if item == ITEM_SPLIT and split(p, faces[k]["grid"]):
+		if item == Tiles.SPLIT and split(p, faces[k]["grid"]):
 			refresh_world()
 			return
 
 	for k in resting_faces(p):
 		var item := item_at(k)
-		if item == ITEM_SOFT or (item == ITEM_HEAVY and full_standing):
+		if item == Tiles.SOFT or (item == Tiles.HEAVY and full_standing):
 			press(groups[faces[k]["grid"]])
 
 	try_merge(p)
@@ -496,9 +409,9 @@ func on_landed(p: Piece) -> void:
 
 func press(g: Dictionary) -> void:
 	match g["mode"]:
-		MODE_ON:
+		LinkGroup.Mode.ON:
 			g["on"] = true
-		MODE_OFF:
+		LinkGroup.Mode.OFF:
 			g["on"] = false
 		_:
 			g["on"] = not g["on"]
@@ -507,11 +420,11 @@ func press(g: Dictionary) -> void:
 func break_face(k: Vector3i) -> void:
 	var f: Dictionary = faces[k]
 	var c: Vector3i = f["cell"]
-	if f["item"] == ITEM_FRAGILE_CUBE:
+	if f["item"] == Tiles.FRAGILE_CUBE:
 		# Remove the whole cube, every face that still belongs to it
 		var to_remove: Array[Vector3i] = []
 		for fk in faces:
-			if faces[fk]["item"] == ITEM_FRAGILE_CUBE and faces[fk]["cell"] == c:
+			if faces[fk]["item"] == Tiles.FRAGILE_CUBE and faces[fk]["cell"] == c:
 				to_remove.append(fk)
 		for fk in to_remove:
 			faces.erase(fk)
@@ -530,8 +443,8 @@ func split(p: Piece, gm: GridMap) -> bool:
 	remove_piece(p)
 	var cells_a: Array[Vector3i] = [targets["A"][0]]
 	var cells_b: Array[Vector3i] = [targets["B"][0]]
-	var a := add_piece(cells_a, targets["A"][1], pick_forward(forward, targets["A"][1]))
-	add_piece(cells_b, targets["B"][1], pick_forward(forward, targets["B"][1]))
+	var a := add_piece(cells_a, targets["A"][1], GridMath.pick_forward(forward, targets["A"][1]))
+	add_piece(cells_b, targets["B"][1], GridMath.pick_forward(forward, targets["B"][1]))
 	set_active(a)
 	return true
 
@@ -557,7 +470,7 @@ func try_merge(p: Piece) -> void:
 # A signal switch is held while a small cube rests on it
 func signal_held(g: Dictionary) -> bool:
 	for p in pieces:
-		if p.is_small() and g["signals"].has(face_key(p.cells[0], p.gravity)):
+		if p.is_small() and g["signals"].has(GridMath.face_key(p.cells[0], p.gravity)):
 			return true
 	return false
 
@@ -568,8 +481,8 @@ func update_bridges(gm: GridMap, g: Dictionary) -> void:
 	for b in g["bridges"]:
 		var k: Vector3i = b["key"]
 		if shown:
-			faces[k] = { "item": ITEM_BRIDGE, "grid": gm, "cell": b["cell"] }
-			gm.set_cell_item(b["cell"], ITEM_BRIDGE, b["ori"])
+			faces[k] = { "item": Tiles.BRIDGE, "grid": gm, "cell": b["cell"] }
+			gm.set_cell_item(b["cell"], Tiles.BRIDGE, b["ori"])
 		else:
 			faces.erase(k)
 			gm.set_cell_item(b["cell"], GridMap.INVALID_CELL_ITEM)
@@ -643,7 +556,7 @@ func ease_in_out(t: float) -> float:
 # Removes float drift after a rotation
 func snap_piece(p: Piece) -> void:
 	var b := p.node.global_transform.basis
-	p.node.global_transform = Transform3D(Basis(b.x.round(), b.y.round(), b.z.round()), cells_center(p.cells))
+	p.node.global_transform = Transform3D(Basis(b.x.round(), b.y.round(), b.z.round()), GridMath.cells_center(p.cells))
 
 
 func camera_target_transform() -> Transform3D:
