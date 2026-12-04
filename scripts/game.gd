@@ -16,7 +16,6 @@ const ROLL_TIME := 0.18
 const FALL_STEP_TIME := 0.05
 const MAX_FALL := 25
 const PIECE_SCENE := preload("res://scenes/piece.tscn")
-const HUD_HISTORY := 20 # how many of the last actions the HUD shows
 
 # Every action since the game started, as world directions, so a session can be replayed exactly.
 # Static so it survives the scene reload on restart.
@@ -298,7 +297,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		restart()
 		return
 	if event.is_action_pressed("copy_state"):
-		DisplayServer.clipboard_set(state_text(-1))
+		DisplayServer.clipboard_set(copy_text())
 		notice.emit("Stanje kopirano")
 		return
 	# Works during a fall too, so the move that dropped the block can be taken back
@@ -412,9 +411,8 @@ func item_name(item: int) -> String:
 	return "plocica"
 
 
-# Full logic state of the active piece. The history alone replays the session exactly,
-# the rest is a snapshot of where it ended. last_n < 0 means the whole history.
-func state_text(last_n: int) -> String:
+# Where the active piece is and what it rests on, shown in the HUD
+func state_text() -> String:
 	var p := active
 	var shape := "kocka" if p.is_small() else ("stoji" if GridMath.is_standing(p.cells, p.gravity) else "lezi")
 	var cs := []
@@ -422,18 +420,19 @@ func state_text(last_n: int) -> String:
 	for c in p.cells:
 		cs.append(cell_str(c))
 		under.append(item_name(world.item_at(GridMath.face_key(c, p.gravity))))
-	var shown := history if last_n < 0 or history.size() <= last_n else history.slice(history.size() - last_n)
-	var prefix := "" if shown.size() == history.size() else "... "
-	return "blok: %s, %s\nispod: %s\ngravitacija: %s, kamera napred: %s\nanimacija: %s\npotezi (%d): %s%s" % [
+	return "blok: %s, %s\nispod: %s\ngravitacija: %s, kamera napred: %s" % [
 		" ".join(cs), shape,
 		" / ".join(under),
-		dir_name(p.gravity), dir_name(p.forward),
-		"da" if p.is_animating() else "-",
-		history.size(), prefix, " ".join(shown)]
+		dir_name(p.gravity), dir_name(p.forward)]
+
+
+# State plus the whole history, which alone replays the session exactly
+func copy_text() -> String:
+	return "%s\npotezi (%d): %s" % [state_text(), history.size(), " ".join(history)]
 
 
 func update_hud() -> void:
 	if active == null:
 		return
 	status_changed.emit(pieces.find(active) + 1, pieces.size(), allow_wall_climb, allow_edge_wrap, active.gravity)
-	state_changed.emit(state_text(HUD_HISTORY))
+	state_changed.emit(state_text())
