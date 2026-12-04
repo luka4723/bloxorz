@@ -11,6 +11,12 @@ background_color = Color(0.10980392, 0.12156863, 0.14901961, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.6509804, 0.67058825, 0.7490196, 1)
 ambient_light_energy = 0.7
+fog_enabled = true
+fog_mode = 1
+fog_light_color = Color(0.10980392, 0.12156863, 0.14901961, 1)
+fog_density = 1.0
+fog_depth_begin = 26.0
+fog_depth_end = 42.0
 
 [node name="Main" type="Node3D" unique_id=1771224444]
 script = ExtResource("1_jyhfs")
