@@ -657,42 +657,40 @@ func camera_target_transform() -> Transform3D:
 # ---------------------------------------------------------------- input
 
 func _unhandled_input(event: InputEvent) -> void:
-	var key := event as InputEventKey
-	if key == null or not key.pressed or key.echo:
-		return
-	if key.keycode == KEY_R:
-		restart()
-		return
-	if is_busy():
-		return
+		if event.is_action_pressed("restart"):
+				restart()
+				return
+		if is_busy():
+				return
 
-	if key.keycode == KEY_SPACE and pieces.size() > 1:
-		var i := pieces.find(active)
-		set_active(pieces[(i + 1) % pieces.size()])
-		return
+		if event.is_action_pressed("switch_piece") and pieces.size() > 1:
+				var i := pieces.find(active)
+				set_active(pieces[(i + 1) % pieces.size()])
+				return
 
-	var up := Vector3(-active.gravity)
-	var f := Vector3(active.forward)
-	var right := f.cross(up)
-	match key.keycode:
-		KEY_W, KEY_UP:
-			try_move(active, Vector3i(f.round()))
-		KEY_S, KEY_DOWN:
-			try_move(active, Vector3i((-f).round()))
-		KEY_D, KEY_RIGHT:
-			try_move(active, Vector3i(right.round()))
-		KEY_A, KEY_LEFT:
-			try_move(active, Vector3i((-right).round()))
-		KEY_Q:
-			active.forward = Vector3i((Basis(up, PI / 2) * f).round())
-		KEY_E:
-			active.forward = Vector3i((Basis(up, -PI / 2) * f).round())
-		KEY_1:
-			allow_wall_climb = not allow_wall_climb
-		KEY_2:
-			allow_edge_wrap = not allow_edge_wrap
-	update_hud()
+		var up := Vector3(-active.gravity)
+		var f := Vector3(active.forward)
+		var right := f.cross(up)
 
+		if event.is_action_pressed("move_forward"):
+				try_move(active, Vector3i(f.round()))
+		elif event.is_action_pressed("move_back"):
+				try_move(active, Vector3i((-f).round()))
+		elif event.is_action_pressed("move_right"):
+				try_move(active, Vector3i(right.round()))
+		elif event.is_action_pressed("move_left"):
+				try_move(active, Vector3i((-right).round()))
+		elif event.is_action_pressed("turn_left"):
+				active.forward = Vector3i((Basis(up, PI / 2) * f).round())
+		elif event.is_action_pressed("turn_right"):
+				active.forward = Vector3i((Basis(up, -PI / 2) * f).round())
+		elif event.is_action_pressed("toggle_wall_climb"):
+				allow_wall_climb = not allow_wall_climb
+		elif event.is_action_pressed("toggle_edge_wrap"):
+				allow_edge_wrap = not allow_edge_wrap
+		else:
+				return
+		update_hud()
 
 func update_hud() -> void:
 	if hud == null or active == null:

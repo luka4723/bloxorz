@@ -13,6 +13,8 @@ ambient_light_energy = 0.7
 
 [node name="Prototype" type="Node3D" unique_id=1771224444]
 script = ExtResource("1_proto")
+allow_wall_climb = null
+allow_edge_wrap = null
 
 [node name="Level" type="GridMap" parent="." unique_id=1962743443]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, -0.5, -0.5)
