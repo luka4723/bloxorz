@@ -87,6 +87,8 @@ func _ready() -> void:
 	for l in find_children("*", "Light3D", true, false):
 		if not pieces_root.is_ancestor_of(l):
 			_light_energy[l] = (l as Light3D).light_energy
+	# Remember it now, pending_restore is cleared once it is applied
+	var fresh := pending_restore.is_empty()
 	if pending_restore.is_empty():
 		set_active(add_piece(world.start_cells, world.start_gravity))
 	else:
@@ -94,8 +96,7 @@ func _ready() -> void:
 		pending_restore = {}
 	refresh_world()
 	world.bridges_ready = true
-	cam.snap_to_target()
-
+	cam.snap_to_target(fresh)
 
 # ---------------------------------------------------------------- pieces
 

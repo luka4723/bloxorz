@@ -75,14 +75,15 @@ func finish_transition() -> void:
 	global_transform = _transform_at(_focus, _shown)
 
 
-# Jumps straight to the target, used when the level starts
-func snap_to_target() -> void:
+# Jumps straight to the target. A fresh level start turns to the level's start view,
+# a restored state (undo, skin change) keeps the view it was saved with.
+func snap_to_target(fresh := true) -> void:
 	if not is_instance_valid(target):
 		return
 	_last_gravity = target.gravity
 	_fit_gravity(target.gravity)
 	# The level can start from another side, as if Q was pressed that many times
-	if world != null and world.start_view_turns != 0:
+	if fresh and world != null and world.start_view_turns != 0:
 		frame = _snapped(Basis(frame.y, PI / 2 * world.start_view_turns) * frame)
 	_shown = frame.get_rotation_quaternion()
 	_focus = target.global_position

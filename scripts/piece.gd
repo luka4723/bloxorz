@@ -54,7 +54,7 @@ func setup(cs: Array[Vector3i], g: Vector3i) -> void:
 
 func _ready() -> void:
 	# Slightly smaller than the cells, plates and cubes end exactly at the cell faces
-	model.mesh = HALF_MESH if is_small() else FULL_MESH
+	model.mesh = _half_mesh() if is_small() else _full_mesh()
 	global_transform = Transform3D(GridMath.basis_for_cells(cells), GridMath.cells_center(cells))
 	set_highlighted(false)
 
@@ -97,9 +97,9 @@ func half_size() -> Vector3:
 
 # Model height along its long axis, 0.96 for a small cube and 1.96 for the full block
 func _set_model_height(h: float) -> void:
-	model.mesh = FULL_MESH
-	model.scale.y = h / FULL_MESH.get_aabb().size.y
-
+	model.mesh = _full_mesh()
+	model.scale.y = h / model.mesh.get_aabb().size.y
+	
 
 # Rotates around pivot, then calls on_done
 func play_roll(pivot: Vector3, axis: Vector3, angle: float, duration: float, on_done: Callable) -> void:
@@ -242,3 +242,12 @@ func _bump_profile(t: float) -> float:
 func _snap() -> void:
 	var b := global_transform.basis
 	global_transform = Transform3D(Basis(b.x.round(), b.y.round(), b.z.round()), GridMath.cells_center(cells))
+
+# Block models of the skin in use, the default ones when it has none
+func _full_mesh() -> Mesh:
+	var s := Skins.current()
+	return s.block_mesh if s != null and s.block_mesh != null else FULL_MESH
+
+func _half_mesh() -> Mesh:
+	var s := Skins.current()
+	return s.half_block_mesh if s != null and s.half_block_mesh != null else HALF_MESH
