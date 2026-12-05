@@ -1,0 +1,7 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "AccentEmission"
+emission_enabled = true
+emission = Color(0.92941177, 0.09411765, 0.49019608, 1)
+emission_energy_multiplier = 0.3

@@ -4,6 +4,8 @@ const MODEL_PATH := "res://assets/models/"
 const BAKED_PATH := MODEL_PATH + "baked/"
 const LIBRARY_PATH := "res://levels/tiles.tres"
 const SURFACE_FINISH := preload("res://assets/materials/satin_finish.tres")
+const ACCENT_EMISSION := preload("res://assets/materials/accent_emission.tres")
+const TILE_FINISH := preload("res://assets/materials/tile_finish.tres")
 const ITEMS := {
 	0: "floor_pad",
 	1: "goal_pad",
@@ -27,6 +29,7 @@ const ITEMS := {
 var failed := false
 var meshes: Dictionary = {}
 var selected_models := PackedStringArray()
+var palette: Dictionary = {}
 
 
 func _initialize() -> void:
@@ -44,6 +47,7 @@ func run() -> void:
 		fail("Invalid model manifest")
 		quit(1)
 		return
+	palette = manifest["materials"]
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--models="):
 			selected_models = argument.trim_prefix("--models=").split(",")
@@ -145,6 +149,7 @@ func run() -> void:
 		var idle := player_mesh.surface_get_material(0).duplicate() as StandardMaterial3D
 		idle.resource_name = "InactivePlayer"
 		idle.albedo_color = idle.albedo_color.darkened(0.35)
+		idle.emission = idle.emission.darkened(0.35)
 		save_resource(idle, BAKED_PATH + "player_idle.tres")
 	print("Installed %d models and %d stable GridMap IDs" % [meshes.size(), ITEMS.size()])
 	quit(1 if failed else 0)
@@ -184,6 +189,13 @@ func with_surface_finish(source: Material) -> Material:
 	material.uv1_triplanar = SURFACE_FINISH.uv1_triplanar
 	material.uv1_world_triplanar = SURFACE_FINISH.uv1_world_triplanar
 	material.uv1_scale = SURFACE_FINISH.uv1_scale
+	# Edited Blender surfaces can keep old names, so match authored palette colors.
+	if material.albedo_color.is_equal_approx(Color(palette["Tile"])):
+		material.albedo_color = TILE_FINISH.albedo_color
+	elif material.albedo_color.is_equal_approx(Color(palette["Accent"])):
+		material.emission_enabled = ACCENT_EMISSION.emission_enabled
+		material.emission = ACCENT_EMISSION.emission
+		material.emission_energy_multiplier = ACCENT_EMISSION.emission_energy_multiplier
 	return material
 
 
