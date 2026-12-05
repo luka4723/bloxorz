@@ -174,31 +174,31 @@ func _obstacles() -> Array[AABB]:
 
 
 # Grid direction along the surface (perpendicular to g) for an arrow key, key_dir uses
-# x = right, y = forward. The surface decides the two axes, the camera only which way
-# along them:
-#   wall: forward and back go up and down the wall, right and left along it, to the
-#     camera's right
-#   floor or ceiling: forward goes the way the camera looks when it looks from above,
-#     toward the camera when it looks from below, right goes to the camera's right.
-#     Both ways forward is up on screen, so it agrees with the wall: a piece that goes
-#     over an edge between a wall and a floor or ceiling comes back with the other key.
+# x = right, y = forward. Every surface is treated like a floor the piece stands on:
+#   forward: the axis of the surface the camera looks along the most (the camera's
+#     view direction laid flat on the surface). On a ceiling seen from below it is
+#     the other way, toward the camera, so forward is up on screen there.
+#   right: to the right of forward as seen by the piece standing on the surface.
+# On a floor seen from above this is the way the camera looks and the camera's right.
 # Uses the view the camera is heading to, so input doesn't change mid flight.
 func grid_dir(key_dir: Vector2, g: Vector3i) -> Vector3i:
 	var b := _transform_at(Vector3.ZERO, yaw, height).basis
-	var right := b.x # always level, the camera keeps world up
-	var look := Vector3(-b.z.x, 0.0, -b.z.z)
-	var forward := Vector3.UP if g.y == 0 else (look if height == 0 else -look)
-	var want := right * key_dir.x + forward * key_dir.y
-	var best := Vector3i.ZERO
+	var n := Vector3(-g) # surface up, as the piece sees it
+	var look := -b.z
+	var flat := look - n * look.dot(n)
+	if g.y > 0 and height == 1:
+		flat = -flat
+	var forward := Vector3i.ZERO
 	var best_dot := -INF
 	for d in GridMath.DIRS:
-		if Vector3(d).dot(Vector3(g)) != 0.0:
+		if Vector3(d).dot(n) != 0.0:
 			continue
-		var dot := Vector3(d).dot(want)
+		var dot := Vector3(d).dot(flat)
 		if dot > best_dot:
 			best_dot = dot
-			best = d
-	return best
+			forward = d
+	var right := Vector3i(Vector3(forward).cross(n).round())
+	return forward * int(key_dir.y) + right * int(key_dir.x)
 
 
 # How many of the points have a free line to the camera in view (y, h)
