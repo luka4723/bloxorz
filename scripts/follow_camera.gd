@@ -168,25 +168,31 @@ func turn(step: int) -> void:
 
 
 # Grid direction along the surface (perpendicular to g) for an arrow key, key_dir uses
-# x = right, y = forward. It depends only on the surface and the horizontal turn of
-# the view (not on above or below), never on earlier moves, so in one place and one
-# view a key always goes the same way.
+# x = right, y = forward. It depends only on the surface and the view, never on earlier
+# moves, so in one place and one view a key always goes the same way.
 #   floor and ceiling: forward goes the way the camera looks, right to its right
 #   wall: the floor directions turned onto the wall, the way a piece turns when it
 #     rolls from the floor onto it (over an edge or by sticking to it). So the key that
 #     takes the piece from the floor onto a wall keeps going the same way on the wall,
 #     and the opposite key brings it back.
+# From below, whatever goes along the way the camera looks is turned around: away from
+# the camera is lower on screen then, so this keeps every key going the same way on
+# screen as from above.
 # Where this would not let a key keep going around a wall, see turn_to_keep_going.
 # Uses the view the camera is heading to, so input doesn't change mid flight.
 func grid_dir(key_dir: Vector2, g: Vector3i) -> Vector3i:
-	return _grid_dir_at(key_dir, g, yaw)
+	return _grid_dir_at(key_dir, g, yaw, height)
 
 
-func _grid_dir_at(key_dir: Vector2, g: Vector3i, y: int) -> Vector3i:
-	var dirs := _floor_dirs(y)
+func _grid_dir_at(key_dir: Vector2, g: Vector3i, y: int, h: int) -> Vector3i:
+	var f := _floor_dirs(y)
+	var dirs := f
 	if g.y == 0:
-		dirs = _turned(dirs, Vector3.UP, Vector3(-g))
-	return dirs[0] * int(key_dir.y) + dirs[1] * int(key_dir.x)
+		dirs = _turned(f, Vector3.UP, Vector3(-g))
+	var d := dirs[0] * int(key_dir.y) + dirs[1] * int(key_dir.x)
+	if h == 1 and (d == f[0] or d == -f[0]):
+		d = -d
+	return d
 
 
 # Called after the key key_dir took the piece onto a surface with gravity g, where it
@@ -194,10 +200,10 @@ func _grid_dir_at(key_dir: Vector2, g: Vector3i, y: int) -> Vector3i:
 # way now, the camera turns (as little as it can, the height stays) so that it goes
 # ahead, then holding one key rolls the piece all the way around a wall.
 func turn_to_keep_going(key_dir: Vector2, g: Vector3i, ahead: Vector3i) -> void:
-	if _grid_dir_at(key_dir, g, yaw) == ahead:
+	if _grid_dir_at(key_dir, g, yaw, height) == ahead:
 		return
 	for step in [1, -1, 2]:
-		if _grid_dir_at(key_dir, g, yaw + step) == ahead:
+		if _grid_dir_at(key_dir, g, yaw + step, height) == ahead:
 			yaw += step
 			return
 
