@@ -40,6 +40,8 @@ var _grow := false # a small cube grows into the full block during the drop
 
 # Riding a moving platform or lift: the game moves the cells, this only moves the node along
 var carried := false
+# Hanging in the air for a moment because a platform is arriving under it (see Game.start_fall)
+var waiting_for_mover := false
 
 
 # Call before add_child, _ready uses these values
@@ -63,6 +65,10 @@ func is_small() -> bool:
 
 func is_animating() -> bool:
 	return _anim != ""
+
+
+func is_falling() -> bool:
+	return _anim == "fall" or _anim == "void" or _anim == "land"
 
 
 func set_highlighted(on: bool) -> void:

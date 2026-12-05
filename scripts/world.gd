@@ -526,7 +526,11 @@ func _build_movers() -> void:
 
 
 func mover_faces(m: Dictionary) -> Array[Vector3i]:
-	var c: Vector3i = m["cell"]
+	return mover_faces_at(m, m["cell"])
+
+
+# Faces the mover would have with its moving part in cell c
+func mover_faces_at(m: Dictionary, c: Vector3i) -> Array[Vector3i]:
 	var out: Array[Vector3i] = []
 	if m["cube"]:
 		for d in GridMath.DIRS:
