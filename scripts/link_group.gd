@@ -5,8 +5,7 @@ extends GridMap
 # All soft and heavy switches painted in this GridMap control all bridges painted in it,
 # signal switches flip the bridges while a small cube rests on them,
 # and a split switch sends the two halves to the Split A and Split B tiles of this GridMap.
-# Keep the node at the origin, the level is read in grid coordinates.
-
+# Keep the node at (-0.5, -0.5, -0.5) like every other GridMap, duplicate an existing group (Ctrl+D) to get it right.
 enum Mode { TOGGLE, ON, OFF }
 
 # TOGGLE flips the bridges on every press, ON only builds them, OFF only removes them
