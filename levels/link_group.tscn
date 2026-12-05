@@ -1,10 +1,10 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://gqolu1j8pc21"]
 
-[ext_resource type="Script" path="res://scripts/link_group.gd" id="1_link"]
-[ext_resource type="MeshLibrary" path="res://levels/tiles.tres" id="2_tiles"]
+[ext_resource type="Script" uid="uid://ba11bpnp5l2n3" path="res://scripts/link_group.gd" id="1_link"]
+[ext_resource type="MeshLibrary" uid="uid://cbg4mpb0pnmg7" path="res://levels/tiles.tres" id="2_tiles"]
 
-[node name="LinkGroup" type="GridMap"]
+[node name="LinkGroup" type="GridMap" unique_id=1632784604]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, -0.5, -0.5)
 mesh_library = ExtResource("2_tiles")
 cell_size = Vector3(1, 1, 1)
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, -0.5, -0.5)
 script = ExtResource("1_link")
