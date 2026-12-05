@@ -1,20 +1,26 @@
+class_name Game
 extends Node3D
 
 # Rolling block prototype with switchable gravity, switches, bridges and splitting.
-# This script holds the game rules: moving, falling, splitting, merging and winning.
-# The level layout lives in World (scripts/world.gd), pieces draw and animate
-# themselves (scripts/piece.gd).
 # A piece is either the full block (two cells) or a small cube after a split (one cell),
 # and every piece has its own gravity.
+#
+# This node ties the game together: it loads the level, owns the pieces, reads the input
+# and hands the work to the parts that hold the rules (scripts/game/):
+#   PieceMoves      rolling, wrapping over edges, sticking to walls and falling
+#   PieceCollision  how far a piece can tip before it touches something, the bump of a refused move
+#   Rules           what happens when a piece comes to rest (switches, fragile tiles, goal, split, merge)
+#   Respawn         falling into the void and dropping back onto the spawn point
+#   MoverControl    stepping the moving platforms and lifts, carrying the pieces on them
+#   StateText       texts for the HUD and the copied state
+# The level layout lives in World (scripts/world.gd), pieces draw and animate
+# themselves (scripts/piece.gd).
 
 signal status_changed(piece_index: int, piece_count: int, wall_climb: bool, edge_wrap: bool, gravity: Vector3i)
 signal won
 signal state_changed(text: String)
 signal notice(text: String)
 
-const ROLL_TIME := 0.18
-const FALL_STEP_TIME := 0.05
-const MAX_FALL := 25
 const PIECE_SCENE := preload("res://scenes/piece.tscn")
 
 # Every action since the game started, as world directions, so a session can be replayed exactly.
@@ -24,28 +30,6 @@ static var history: Array[String] = []
 # Static so it survives that reload, undo also takes back a fall into the void.
 static var undo_stack: Array[Dictionary] = []
 static var pending_restore := {}
-
-# Leaning toward a wall that does not accept the block: it tips until it touches and comes back
-const BUMP_TIME := 0.14             # duration for a tiny lean, bigger leans take longer
-const BUMP_TIME_PER_RAD := 0.35     # extra time per radian of lean
-const BUMP_MAX_ANGLE := PI / 4      # lean limit when nothing is touched earlier
-const BUMP_OVER_ANGLE := 0.44       # limit when leaning over the top of a short wall (about 25 degrees)
-const BUMP_MIN_LEAN := 0.14         # smaller leans are not worth showing (about 8 degrees), try another reaction
-const BUMP_MARGIN := 0.02           # radians to stop before actually touching, about 1 degree
-const SQUASH_AMOUNT := 0.15         # when there is no room to lean, the piece squashes this much against the wall
-const SWEEP_STEP := PI / 36         # rolls are checked for collisions every 5 degrees along the way
-
-# Falling into the void and back onto the spawn point
-const VOID_FALL_TIME := 1.2   # how long a piece falls into the void before it is moved above the spawn
-const VOID_ACCEL := 30.0      # fall acceleration in the void, cells per second squared
-const VOID_MAX_SPEED := 25.0  # terminal speed, the fall keeps this speed through the respawn
-const RESPAWN_HEIGHT := 40.0  # the block reappears this many cells above the spawn point, keep it beyond the fog in main.tscn
-const SUN_RETURN_TIME := 1.8  # after a respawn the sun eases back to its normal direction
-
-# Moving platforms and lifts (see World movers)
-const MOVER_STEP_TIME := 0.45 # time to move one cell
-const MOVER_PAUSE := 0.2      # wait between two cells
-const MOVER_END_PAUSE := 0.8  # wait at each end of the path
 
 # Toggle the two sticking rules to compare how they feel
 @export var allow_wall_climb := true # rolling into a wall sticks the block to it
@@ -59,16 +43,28 @@ static var level_index := 0
 var pieces: Array[Piece] = []
 var active: Piece
 var game_over := false
-
-var sun_rest := Quaternion.IDENTITY # normal sun direction, the respawn turns the sun and eases it back
-var sun_tween: Tween
 # A move pressed while the active piece rides a platform step, done when the step ends
 var queued_event: InputEvent
+
+# The parts that hold the rules, see the top of this file
+var moves: PieceMoves
+var collision: PieceCollision
+var rules: Rules
+var respawner: Respawn
+var mover_control: MoverControl
 
 var world: World
 @onready var cam: FollowCamera = $Camera
 @onready var pieces_root: Node3D = $Pieces
 @onready var sun: DirectionalLight3D = $Sun
+
+
+func _init() -> void:
+	moves = PieceMoves.new(self)
+	collision = PieceCollision.new(self)
+	rules = Rules.new(self)
+	respawner = Respawn.new(self)
+	mover_control = MoverControl.new(self)
 
 
 func _ready() -> void:
@@ -84,10 +80,17 @@ func _ready() -> void:
 	else:
 		apply_snapshot(pending_restore)
 		pending_restore = {}
-	refresh_world()
+	rules.refresh_world()
 	world.bridges_ready = true
 	cam.snap_to_target()
-	sun_rest = sun.quaternion
+	respawner.sun_rest = sun.quaternion
+
+
+# Moving platforms and lifts step on their own, see MoverControl
+func _process(delta: float) -> void:
+	if game_over or world == null:
+		return
+	mover_control.update(delta)
 
 
 # ---------------------------------------------------------------- pieces
@@ -114,411 +117,21 @@ func set_active(p: Piece) -> void:
 	update_hud()
 
 
-# Would cells cs overlap any piece other than p
-func occupied_by_other(p: Piece, cs: Array[Vector3i]) -> bool:
-	for o in pieces:
-		if o == p:
-			continue
-		for c in cs:
-			if o.cells.has(c):
-				return true
-	return false
-
-
-# ---------------------------------------------------------------- movement
-
-# Every move is a rotation around the bottom edge toward d.
-# 90 degrees is a normal roll, 180 degrees wraps over a convex edge,
-# and hitting a wall (concave edge) just switches gravity into the wall.
-func try_move(p: Piece, d: Vector3i) -> void:
-	log_action(dir_name(d))
-	var up := Vector3(-p.gravity)
-	var axis := up.cross(Vector3(d))
-	var pivot := GridMath.roll_pivot(p.cells, p.gravity, d)
-	var rolled := GridMath.rotate_cells(p.cells, pivot, axis, PI / 2)
-
-	if occupied_by_other(p, rolled):
-		start_bump(p, pivot, axis, d)
-		return
-
-	if world.front_blocked(p.cells, d) or world.plate_between(rolled) or world.any_solid(rolled):
-		# Blocked by a wall, stick to it if the wall is big enough
-		if allow_wall_climb and world.supported(p.cells, d):
-			set_gravity(p, d)
-			on_landed(p)
-		else:
-			start_bump(p, pivot, axis, d)
-		return
-
-	# The landing cells are free, but the roll itself must not swing through anything
-	# on the way (e.g. a cube above the landing spot that the top of the block would hit)
-	if sweep_hit_angle(p, pivot, axis, 0.0, PI / 2) >= 0.0:
-		start_bump(p, pivot, axis, d)
-		return
-
-	if world.supported(rolled, p.gravity):
-		start_roll(p, pivot, axis, PI / 2, rolled, p.gravity, false)
-		return
-
-	# Wrapping over the edge only works if nothing is under the rolled position,
-	# otherwise the piece would swing through that plate
-	if allow_edge_wrap and not world.partly_supported(rolled, p.gravity):
-		var wrapped := GridMath.rotate_cells(p.cells, pivot, axis, PI)
-		if not world.plate_between(wrapped) and not world.any_solid(wrapped) and not occupied_by_other(p, wrapped) and world.supported(wrapped, -d) \
-				and sweep_hit_angle(p, pivot, axis, PI / 2, PI) < 0.0:
-			start_roll(p, pivot, axis, PI, wrapped, -d, false)
-			return
-
-	# Nothing holds the piece, roll over and fall in the current gravity
-	start_roll(p, pivot, axis, PI / 2, rolled, p.gravity, true)
-
-
-# Rotates the piece's forward by the same 90 degree turn that gravity makes
-func set_gravity(p: Piece, new_g: Vector3i) -> void:
-	var old_up := Vector3(-p.gravity)
-	var new_up := Vector3(-new_g)
-	var ax := old_up.cross(new_up)
-	if ax.length() > 0.1:
-		var f := Basis(ax.normalized(), PI / 2) * Vector3(p.forward)
-		p.forward = Vector3i(f.round())
-	p.gravity = new_g
-
-
-# Reaction to a move that is refused. Only visual, the cells do not change.
-# 1. If there is room, the piece tips toward d around its bottom edge until it touches
-#    whatever blocks it, then comes back.
-# 2. If the wall is right against it but lower than the piece, it leans over the top
-#    edge of the wall instead (the bottom slides back a little).
-# 3. If it cannot lean at all, it squashes against the wall and springs back.
-func start_bump(p: Piece, pivot: Vector3, axis: Vector3, d: Vector3i) -> void:
-	var a := axis.normalized()
-	var angle := touch_angle(p, pivot, a) - BUMP_MARGIN
-	if angle < BUMP_MIN_LEAN:
-		var over = lean_over_pivot(p, d)
-		if over != null:
-			var over_angle := minf(touch_angle(p, over, a) - BUMP_MARGIN, BUMP_OVER_ANGLE)
-			if over_angle >= BUMP_MIN_LEAN:
-				pivot = over
-				angle = over_angle
-
-	if angle >= BUMP_MIN_LEAN:
-		p.play_bump(pivot, a, angle, BUMP_TIME + BUMP_TIME_PER_RAD * angle)
-	else:
-		# Squash toward d, the face touching the wall stays in place
-		var dv := Vector3(d)
-		var b := p.global_transform.basis
-		var half := p.half_size()
-		var extent := absf(b.x.dot(dv)) * half.x + absf(b.y.dot(dv)) * half.y + absf(b.z.dot(dv)) * half.z
-		p.play_squash(p.global_position + dv * extent, dv, SQUASH_AMOUNT, BUMP_TIME + 0.06)
-
-
-# Top edge of a wall that touches the front of the piece lower than the piece itself,
-# or null if there is no such wall. Used to lean over short walls.
-func lean_over_pivot(p: Piece, d: Vector3i) -> Variant:
-	var up := Vector3(-p.gravity)
-	var front: Array[Vector3i] = []
-	for c in p.cells:
-		if not p.cells.has(c + d):
-			front.append(c)
-	front.sort_custom(func(x: Vector3i, y: Vector3i) -> bool: return Vector3(x).dot(up) < Vector3(y).dot(up))
-	var top := -1
-	for i in front.size():
-		var c := front[i]
-		var blocked := world.has_plate(c, d) or world.solid.has(c + d)
-		for o in pieces:
-			if o != p and o.cells.has(c + d):
-				blocked = true
-		if blocked:
-			top = i
-	# Needs a free part of the piece above the highest blocked one
-	if top == -1 or top == front.size() - 1:
-		return null
-	if Vector3(front[top + 1] - front[top]).dot(up) <= 0.0:
-		return null
-	return Vector3(front[top]) + Vector3(d) * 0.5 + up * 0.5
-
-
-# Largest angle the piece can tip around pivot before it touches a plate, a cube or another piece.
-# Obstacles are boxes, the piece is a rotated box, they are tested exactly (separating axes),
-# and the angle is found by bisection (tipping further only ever touches more).
-func touch_angle(p: Piece, pivot: Vector3, axis: Vector3) -> float:
-	var half := p.half_size()
-	var boxes := _obstacles_near(p, pivot)
-	var t0 := p.global_transform
-	if not _tipped_hits(t0, pivot, axis, BUMP_MAX_ANGLE, boxes, half):
-		return BUMP_MAX_ANGLE
-	var lo := 0.0
-	var hi := BUMP_MAX_ANGLE
-	for i in 10:
-		var mid := (lo + hi) * 0.5
-		if _tipped_hits(t0, pivot, axis, mid, boxes, half):
-			hi = mid
-		else:
-			lo = mid
-	return lo
-
-
-# First angle between from and to at which tipping around pivot hits something,
-# or -1.0 if the whole rotation is free. Checked in small steps, because something
-# in the middle of the swing can be hit even when the start and the end are free,
-# then the first hit is narrowed down by bisection.
-func sweep_hit_angle(p: Piece, pivot: Vector3, axis: Vector3, from: float, to: float) -> float:
-	var half := p.half_size()
-	var boxes := _obstacles_near(p, pivot)
-	var t0 := p.global_transform
-	var a := axis.normalized()
-	var prev := from
-	var angle := from
-	while angle < to - 0.0001:
-		angle = minf(angle + SWEEP_STEP, to)
-		if _tipped_hits(t0, pivot, a, angle, boxes, half):
-			var lo := prev
-			var hi := angle
-			for i in 8:
-				var mid := (lo + hi) * 0.5
-				if _tipped_hits(t0, pivot, a, mid, boxes, half):
-					hi = mid
-				else:
-					lo = mid
-			return lo
-		prev = angle
-	return -1.0
-
-
-# Plates, cubes and other pieces near pivot as boxes, for the collision tests above
-func _obstacles_near(p: Piece, pivot: Vector3) -> Array[AABB]:
-	var boxes := world.obstacle_boxes(pivot, 3.0)
-	for o in pieces:
-		if o == p:
-			continue
-		for c in o.cells:
-			boxes.append(AABB(Vector3(c) - Vector3(0.48, 0.48, 0.48), Vector3(0.96, 0.96, 0.96)))
-	return boxes
-
-
-func _tipped_hits(t0: Transform3D, pivot: Vector3, axis: Vector3, angle: float, boxes: Array[AABB], half: Vector3) -> bool:
-	var t := t0.translated(-pivot).rotated(axis, angle).translated(pivot)
-	for b in boxes:
-		if GridMath.box_overlaps_aabb(t, half, b):
+func is_busy() -> bool:
+	if game_over:
+		return true
+	for p in pieces:
+		if p.is_animating() or p.waiting_for_mover:
 			return true
 	return false
 
 
-func start_roll(p: Piece, pivot: Vector3, axis: Vector3, angle: float, new_cells: Array[Vector3i], new_g: Vector3i, then_fall: bool) -> void:
-	# Logic state changes right away, the animation only catches up visually
-	p.cells = new_cells
-	set_gravity(p, new_g)
-	var done := func() -> void:
-		if then_fall:
-			start_fall(p)
-		else:
-			on_landed(p)
-	p.play_roll(pivot, axis, angle, ROLL_TIME * angle / (PI / 2), done)
-
-
-func start_fall(p: Piece) -> void:
-	# A platform on its way under the piece catches it: the piece waits in the air until
-	# the platform's step ends, then lands on it (see _finish_mover_step)
-	if _mover_arriving_under(p):
-		p.waiting_for_mover = true
-		return
-
-	# A lying block hanging half over a ledge first tips over it, then falls
-	if p.cells.size() == 2 and not world.supported(p.cells, p.gravity) and world.partly_supported(p.cells, p.gravity) and not GridMath.is_standing(p.cells, p.gravity):
-		var c: Vector3i = p.cells[0] if world.has_plate(p.cells[0], p.gravity) else p.cells[1]
-		var e := p.cells[0] + p.cells[1] - c - c # from the supported half to the hanging one
-		var pivot := Vector3(c) + Vector3(e) * 0.5 + Vector3(p.gravity) * 0.5
-		var axis := Vector3(-p.gravity).cross(Vector3(e))
-		var tipped := GridMath.rotate_cells(p.cells, pivot, axis, PI / 2)
-		if not world.plate_between(tipped) and not world.any_solid(tipped) and not occupied_by_other(p, tipped):
-			start_roll(p, pivot, axis, PI / 2, tipped, p.gravity, true)
-			return
-
-	var cs: Array[Vector3i] = p.cells.duplicate()
-	var steps := 0
-	var landed := false
-	while steps < MAX_FALL:
-		if world.supported(cs, p.gravity):
-			landed = true
-			break
-		if world.partly_supported(cs, p.gravity):
-			break # wedged on an edge with only partial support, counts as lost
-		var next: Array[Vector3i] = []
-		for c in cs:
-			next.append(c + p.gravity)
-		cs = next
-		steps += 1
-
-	if not landed:
-		# Into the void, keeps falling for a while and then respawns
-		var to_spawn := func() -> void:
-			# Skipped if another piece already triggered a respawn and removed this one
-			if pieces.has(p):
-				respawn(p)
-		p.play_void(Vector3(p.gravity), VOID_ACCEL, VOID_MAX_SPEED, VOID_FALL_TIME, to_spawn)
-		return
-
-	var done := func() -> void:
-		p.cells = cs
-		on_landed(p)
-	p.play_fall(GridMath.cells_center(cs), maxf(steps, 1) * FALL_STEP_TIME, done)
-
-
-# ---------------------------------------------------------------- rules
-
-# Called whenever a piece comes to rest on new faces (after a roll, a fall or sticking to a wall)
-func on_landed(p: Piece) -> void:
-	var full_standing := not p.is_small() and GridMath.is_standing(p.cells, p.gravity)
-	if full_standing:
-		var k := GridMath.face_key(GridMath.bottom_cell(p.cells, p.gravity), p.gravity)
-		var item := world.item_at(k)
-		if item == Tiles.FRAGILE or item == Tiles.FRAGILE_CUBE:
-			# Fragile tiles only break under the full block standing upright
-			world.break_face(k)
-			start_fall(p)
-			return
-		if item == Tiles.GOAL:
-			win()
-			return
-		if item == Tiles.SPLIT and split(p, k):
-			refresh_world()
-			return
-
-	for k in world.resting_faces(p.cells, p.gravity):
-		var item := world.item_at(k)
-		if item == Tiles.SOFT or (item == Tiles.HEAVY and full_standing):
-			world.press_switch(k)
-
-	try_merge(p)
-	refresh_world()
-
-
-# Replaces the full block with two small cubes standing on the Split A and Split B
-# tiles of the group the split switch at face k belongs to
-func split(p: Piece, k: Vector3i) -> bool:
-	var targets := world.split_targets(k)
-	if not targets.has("A") or not targets.has("B"):
-		return false
-	var forward := p.forward
-	remove_piece(p)
-	var cells_a: Array[Vector3i] = [targets["A"][0]]
-	var cells_b: Array[Vector3i] = [targets["B"][0]]
-	var a := add_piece(cells_a, targets["A"][1], GridMath.pick_forward(forward, targets["A"][1]))
-	add_piece(cells_b, targets["B"][1], GridMath.pick_forward(forward, targets["B"][1]))
-	set_active(a)
-	return true
-
-
-# Two small cubes next to each other on the same surface join back into the full block
-func try_merge(p: Piece) -> void:
-	if not p.is_small():
-		return
-	for o in pieces:
-		if o == p or not o.is_small() or o.gravity != p.gravity:
-			continue
-		var d := o.cells[0] - p.cells[0]
-		if absi(d.x) + absi(d.y) + absi(d.z) == 1 and Vector3(d).dot(Vector3(p.gravity)) == 0.0:
-			var cs: Array[Vector3i] = [p.cells[0], o.cells[0]]
-			var g := p.gravity
-			var f := p.forward
-			remove_piece(o)
-			remove_piece(p)
-			set_active(add_piece(cs, g, f))
-			return
-
-
-# Brings bridges up to date and drops every idle piece that lost its support
-func refresh_world() -> void:
-	# Signal switches are held by the small cubes resting on them
-	var held: Array[Vector3i] = []
-	for p in pieces:
-		if p.is_small():
-			held.append(GridMath.face_key(p.cells[0], p.gravity))
-	world.update_bridges(held)
-	for p in pieces.duplicate():
-		if not p.is_animating() and not p.carried and not world.supported(p.cells, p.gravity):
-			start_fall(p)
-	update_hud()
-
+# ---------------------------------------------------------------- level flow
 
 func win() -> void:
 	game_over = true
 	won.emit()
 	get_tree().create_timer(1.2).timeout.connect(next_level)
-
-
-# Falling into the void drops the full block back onto the spawn point from above.
-# It is seamless: the falling piece, the camera and the sun are moved together by one rigid
-# transform (rotation + translation) that turns the old gravity into the spawn gravity.
-# Because they all move the same way, the picture on screen does not change at all, even
-# when the block was falling sideways or up, and the piece keeps its speed and pose.
-# A lying block lands lying across the spawn plate if there is room for it.
-# The level keeps its state (bridges and switches stay as they are), only broken
-# fragile tiles come back, so the level can never become unwinnable.
-func respawn(p: Piece) -> void:
-	log_action("pad")
-	for o in pieces.duplicate():
-		if o != p:
-			remove_piece(o)
-	world.restore_broken_tiles()
-
-	# Rotation that turns the old gravity into the spawn gravity
-	var g_old := Vector3(p.gravity)
-	var g_new := Vector3(world.start_gravity)
-	var r := Basis.IDENTITY
-	if g_old.dot(g_new) < -0.5:
-		r = Basis(Vector3(p.forward), PI)
-	elif g_old.dot(g_new) < 0.5:
-		r = Basis(g_old.cross(g_new).normalized(), PI / 2)
-
-	var old_pos := p.global_position
-	var b := r * p.global_transform.basis
-	b = Basis(b.x.round(), b.y.round(), b.z.round())
-
-	# Choose where it lands, keeping the pose it falls in when possible
-	var spawn: Vector3i = world.start_cells[0] # the cell standing on the start plate
-	var cells: Array[Vector3i] = world.start_cells.duplicate()
-	var end_basis := b
-	var grow := false
-	if p.is_small():
-		# A small cube from a split grows back into the full block during the drop.
-		# A cube looks the same in every pose, so it can take the standing pose right away.
-		end_basis = GridMath.basis_for_cells(cells)
-		b = end_basis
-		grow = true
-	elif absf(b.y.dot(g_new)) < 0.5:
-		# Lying: put the other half on whichever side of the spawn has a plate under it
-		var axis := Vector3i(b.y.round())
-		var found := false
-		for d in [axis, -axis]:
-			var other: Vector3i = spawn + d
-			if world.has_plate(other, world.start_gravity) and not world.solid.has(other):
-				cells = [spawn, other]
-				found = true
-				break
-		if not found:
-			# No room to lie down, turn upright during the drop
-			end_basis = GridMath.basis_for_cells(cells)
-
-	p.cells = cells
-	p.gravity = world.start_gravity
-	p.forward = Vector3i((r * Vector3(p.forward)).round())
-	set_active(p)
-
-	# Move piece and camera by the same rigid transform, so nothing changes on screen
-	var target := GridMath.cells_center(cells)
-	var top := target - g_new * RESPAWN_HEIGHT
-	p.global_transform = Transform3D(b, top)
-	cam.global_transform = Transform3D(r * cam.global_transform.basis, r * (cam.global_position - old_pos) + top)
-	# The sun turns with them so the lighting on screen does not jump either,
-	# then it slowly returns to its normal direction during the drop
-	sun.quaternion = (r * sun.basis).get_rotation_quaternion()
-	if sun_tween != null and sun_tween.is_valid():
-		sun_tween.kill()
-	sun_tween = create_tween()
-	sun_tween.tween_property(sun, "quaternion", sun_rest, SUN_RETURN_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-
-	p.play_land(target, end_basis, func() -> void: on_landed(p), grow)
 
 
 # R key and winning reload the scene, which resets everything including bridges
@@ -538,15 +151,6 @@ func next_level() -> void:
 	get_tree().reload_current_scene()
 
 
-func is_busy() -> bool:
-	if game_over:
-		return true
-	for p in pieces:
-		if p.is_animating() or p.waiting_for_mover:
-			return true
-	return false
-
-
 # ---------------------------------------------------------------- input
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -557,7 +161,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		next_level()
 		return
 	if event.is_action_pressed("copy_state"):
-		DisplayServer.clipboard_set(copy_text())
+		DisplayServer.clipboard_set(StateText.copy_text(self))
 		notice.emit("Stanje kopirano")
 		return
 	# Works during a fall too, so the move that dropped the block can be taken back
@@ -580,7 +184,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	for a in ["move_forward", "move_back", "move_left", "move_right"]:
 		if event.is_action_pressed(a):
 			is_move = true
-	if is_move and (active.carried or _next_to_moving_mover(active)):
+	if is_move and (active.carried or mover_control.next_to_moving_mover(active)):
 		queued_event = event
 		return
 
@@ -591,13 +195,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	var moved := true
 
 	if event.is_action_pressed("move_forward"):
-		try_move(active, Vector3i(f.round()))
+		moves.try_move(active, Vector3i(f.round()))
 	elif event.is_action_pressed("move_back"):
-		try_move(active, Vector3i((-f).round()))
+		moves.try_move(active, Vector3i((-f).round()))
 	elif event.is_action_pressed("move_right"):
-		try_move(active, Vector3i(right.round()))
+		moves.try_move(active, Vector3i(right.round()))
 	elif event.is_action_pressed("move_left"):
-		try_move(active, Vector3i((-right).round()))
+		moves.try_move(active, Vector3i((-right).round()))
 	elif event.is_action_pressed("turn_left"):
 		active.forward = Vector3i((Basis(up, PI / 2) * f).round())
 		moved = false
@@ -606,10 +210,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		moved = false
 	elif event.is_action_pressed("toggle_wall_climb"):
 		allow_wall_climb = not allow_wall_climb
-		log_action("zid:" + on_off(allow_wall_climb))
+		log_action("zid:" + StateText.on_off(allow_wall_climb))
 	elif event.is_action_pressed("toggle_edge_wrap"):
 		allow_edge_wrap = not allow_edge_wrap
-		log_action("ivica:" + on_off(allow_edge_wrap))
+		log_action("ivica:" + StateText.on_off(allow_edge_wrap))
 	else:
 		return
 	# Only moves that changed something are undoable, a refused move only plays a bump.
@@ -619,217 +223,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	update_hud()
 
 
-# ---------------------------------------------------------------- movers
-
-# Steps every moving platform and lift whose pause is over. Groups with a signal switch
-# only move while the signal is held, the others move all the time.
-func _process(delta: float) -> void:
-	if game_over or world == null:
-		return
-	for m in world.movers:
-		if m["moving"]:
-			continue
-		m["timer"] -= delta
-		if m["timer"] > 0.0:
-			continue
-		var g: Dictionary = m["group"]
-		if not g["signals"].is_empty() and not g["held"]:
-			continue
-		_try_step_mover(m)
-
-
-func _try_step_mover(m: Dictionary) -> void:
-	var next := world.mover_next_cell(m)
-	if next == m["cell"]:
-		m["timer"] = 1.0 # no path, nothing to do
-		return
-	# A piece rolling onto the mover, or rolling or falling right next to it, finishes first.
-	# Try again next frame.
-	if _piece_settling_on(m) or _piece_busy_near(m, next):
-		return
-	var riders := _riders_of(m)
-	if not _mover_path_clear(m, next, riders):
-		m["timer"] = MOVER_PAUSE # something is in the way, wait and try again
-		return
-	var cell: Vector3i = m["cell"]
-	var delta := next - cell
-	var rider_cells: Array[Vector3i] = []
-	for r in riders:
-		for c in r.cells:
-			rider_cells.append(c + delta)
-	m["region"] = _mover_region(m, next)
-	m["next"] = next
-	world.begin_mover_step(m, next, rider_cells)
-	for r in riders:
-		r.play_carry(Vector3(delta), MOVER_STEP_TIME)
-	world.animate_mover(m, next, MOVER_STEP_TIME, _finish_mover_step.bind(m, next, riders))
-
-
-func _finish_mover_step(m: Dictionary, next: Vector3i, riders: Array[Piece]) -> void:
-	var cell: Vector3i = m["cell"]
-	var delta := next - cell
-	m["region"] = []
-	world.end_mover_step(m, next)
-	for r in riders:
-		if not pieces.has(r):
-			continue
-		var cs: Array[Vector3i] = []
-		for c in r.cells:
-			cs.append(c + delta)
-		r.cells = cs
-		r.end_carry()
-	m["timer"] = MOVER_END_PAUSE if world.mover_at_end(m) else MOVER_PAUSE
-	m.erase("next")
-	# Pieces waiting in the air for this platform try again: they land on it now, keep
-	# waiting for another platform or fall
-	var waiting: Array[Piece] = []
-	for p in pieces:
-		if p.waiting_for_mover:
-			p.waiting_for_mover = false
-			waiting.append(p)
-	# Pieces that were only partly on the mover lose their support and fall
-	refresh_world()
-	for p in waiting:
-		if pieces.has(p) and not p.is_animating() and not p.waiting_for_mover:
-			on_landed(p)
+# A move held back while a platform step ran (see above), called when the step ends
+func replay_queued_event() -> void:
 	if queued_event != null and is_instance_valid(active) and not active.carried:
 		var ev := queued_event
 		queued_event = null
 		_unhandled_input(ev)
-
-
-# Idle pieces resting only on faces of this mover, they ride along with it.
-# That includes pieces stuck to a side of a moving cube.
-func _riders_of(m: Dictionary) -> Array[Piece]:
-	var out: Array[Piece] = []
-	for p in pieces:
-		if p.is_animating() or p.carried:
-			continue
-		var rest := world.resting_faces(p.cells, p.gravity)
-		if rest.is_empty():
-			continue
-		var all_on := true
-		for k in rest:
-			if not world.is_mover_face(k, m):
-				all_on = false
-		if all_on:
-			out.append(p)
-	return out
-
-
-# Is a piece in the middle of an animation that ends resting on this mover
-func _piece_settling_on(m: Dictionary) -> bool:
-	for p in pieces:
-		if not p.is_animating():
-			continue
-		for k in world.resting_faces(p.cells, p.gravity):
-			if world.is_mover_face(k, m):
-				return true
-	return false
-
-
-# Cells a step from the mover's cell to next passes through: both positions of the
-# moving part (both sides of a slab) and the lift pillar
-func _mover_region(m: Dictionary, next: Vector3i) -> Array[Vector3i]:
-	var cell: Vector3i = m["cell"]
-	var out: Array[Vector3i] = [cell, next]
-	if not m["cube"]:
-		var n: Vector3i = m["normal"]
-		out.append(cell + n)
-		out.append(next + n)
-	out.append_array(world.pillar_cells_for(m, cell))
-	out.append_array(world.pillar_cells_for(m, next))
-	return out
-
-
-# Are any of cells within one cell (also diagonally) of any of region
-func _near(cells: Array[Vector3i], region: Array) -> bool:
-	for c in cells:
-		for r in region:
-			var rv: Vector3i = r
-			var d := c - rv
-			if absi(d.x) <= 1 and absi(d.y) <= 1 and absi(d.z) <= 1:
-				return true
-	return false
-
-
-# Is p right next to a platform that is between two cells
-func _next_to_moving_mover(p: Piece) -> bool:
-	for m in world.movers:
-		if m["moving"] and _near(p.cells, m.get("region", [])):
-			return true
-	return false
-
-
-# Is a piece (not riding this mover) falling right next to the step to next.
-# Rolling pieces do not stop the mover, so a platform can arrive under a piece that jumps
-# toward it: their cells already are the landing cells, _mover_path_clear checks those,
-# and start_fall lets the piece wait for a platform that is on its way under it.
-func _piece_busy_near(m: Dictionary, next: Vector3i) -> bool:
-	var region := _mover_region(m, next)
-	for p in pieces:
-		if p.is_falling() and _near(p.cells, region):
-			return true
-	return false
-
-
-# Will a platform that is moving right now put a face under p when its step ends
-func _mover_arriving_under(p: Piece) -> bool:
-	var below: Array[Vector3i] = []
-	if p.cells.size() == 1 or GridMath.is_standing(p.cells, p.gravity):
-		below.append(GridMath.face_key(GridMath.bottom_cell(p.cells, p.gravity), p.gravity))
-	else:
-		for c in p.cells:
-			below.append(GridMath.face_key(c, p.gravity))
-	for m in world.movers:
-		if not m["moving"] or not m.has("next"):
-			continue
-		for k in world.mover_faces_at(m, m["next"]):
-			if below.has(k):
-				return true
-	return false
-
-
-# Can the mover and its riders move to next: no solid cell, plate or other piece in the way
-func _mover_path_clear(m: Dictionary, next: Vector3i, riders: Array[Piece]) -> bool:
-	var cell: Vector3i = m["cell"]
-	var delta := next - cell
-	var cells_to_check: Array[Vector3i] = world.pillar_cells_for(m, next)
-	if m["cube"]:
-		cells_to_check.append(next)
-		var k := GridMath.face_key(cell, delta)
-		if world.faces.has(k) and not world.is_mover_face(k, m):
-			return false # a plate between the mover and the next cell
-	else:
-		# A slab lies on a face, nothing may be in the two cells on either side of it.
-		# Except a piece that would rest on the slab there (it jumped toward the platform),
-		# as long as the slab does not pass through that cell on the way (a lift moving
-		# up or down sweeps through one cell).
-		var n: Vector3i = m["normal"]
-		for c in [next, next + n]:
-			var swept: bool = (delta == n and c == next) or (delta == -n and c == next + n)
-			for o in pieces:
-				if riders.has(o) or not o.cells.has(c):
-					continue
-				var rests_on: bool = (c == next + n and o.gravity == -n) or (c == next and o.gravity == n)
-				if swept or not rests_on:
-					return false
-	for r in riders:
-		for c in r.cells:
-			var dst := c + delta
-			if r.cells.has(dst):
-				continue
-			cells_to_check.append(dst)
-			var k := GridMath.face_key(c, delta)
-			if world.faces.has(k) and not world.is_mover_face(k, m):
-				return false # a plate the rider would be pushed through
-	for c in cells_to_check:
-		if world.solid.has(c) and not is_same(world.solid[c].get("mover"), m):
-			return false
-		for o in pieces:
-			if not riders.has(o) and o.cells.has(c):
-				return false
-	return true
 
 
 # ---------------------------------------------------------------- undo
@@ -867,58 +266,8 @@ func log_action(a: String) -> void:
 	print(a)
 
 
-func on_off(v: bool) -> String:
-	return "ON" if v else "OFF"
-
-
-# World axis name of a unit direction, e.g. Vector3i(0, -1, 0) -> "-Y"
-func dir_name(v: Vector3i) -> String:
-	for i in 3:
-		if v[i] != 0:
-			return ("+" if v[i] > 0 else "-") + "XYZ"[i]
-	return "0"
-
-
-func cell_str(c: Vector3i) -> String:
-	return "(%d, %d, %d)" % [c.x, c.y, c.z]
-
-
-func item_name(item: int) -> String:
-	match item:
-		-1: return "prazno"
-		Tiles.GOAL: return "cilj"
-		Tiles.FRAGILE, Tiles.FRAGILE_CUBE: return "krhka"
-		Tiles.SOFT: return "meki prekidac"
-		Tiles.HEAVY: return "teski prekidac"
-		Tiles.SIGNAL: return "signal"
-		Tiles.BRIDGE: return "most"
-		Tiles.SPLIT: return "razdvajanje"
-	return "plocica"
-
-
-# Where the active piece is and what it rests on, shown in the HUD
-func state_text() -> String:
-	var p := active
-	var shape := "kocka" if p.is_small() else ("stoji" if GridMath.is_standing(p.cells, p.gravity) else "lezi")
-	var cs := []
-	var under := []
-	for c in p.cells:
-		cs.append(cell_str(c))
-		under.append(item_name(world.item_at(GridMath.face_key(c, p.gravity))))
-	return "nivo: %d/%d\nblok: %s, %s\nispod: %s\ngravitacija: %s, kamera napred: %s" % [
-		level_index + 1, levels.size(),
-		" ".join(cs), shape,
-		" / ".join(under),
-		dir_name(p.gravity), dir_name(p.forward)]
-
-
-# State plus the whole history, which alone replays the session exactly
-func copy_text() -> String:
-	return "%s\npotezi (%d): %s" % [state_text(), history.size(), " ".join(history)]
-
-
 func update_hud() -> void:
 	if active == null:
 		return
 	status_changed.emit(pieces.find(active) + 1, pieces.size(), allow_wall_climb, allow_edge_wrap, active.gravity)
-	state_changed.emit(state_text())
+	state_changed.emit(StateText.state_text(self))

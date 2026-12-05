@@ -40,7 +40,7 @@ var _grow := false # a small cube grows into the full block during the drop
 
 # Riding a moving platform or lift: the game moves the cells, this only moves the node along
 var carried := false
-# Hanging in the air for a moment because a platform is arriving under it (see Game.start_fall)
+# Hanging in the air for a moment because a platform is arriving under it (see PieceMoves.start_fall)
 var waiting_for_mover := false
 
 
@@ -56,7 +56,7 @@ func _ready() -> void:
 	var box := model.mesh as BoxMesh
 	box.size = Vector3(0.96, 0.96, 0.96) if is_small() else Vector3(0.96, 1.96, 0.96)
 	global_transform = Transform3D(GridMath.basis_for_cells(cells), GridMath.cells_center(cells))
-	set_highlighted(false)
+	set_highlighted(true)
 
 
 func is_small() -> bool:

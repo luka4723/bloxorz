@@ -2,7 +2,7 @@ class_name World
 extends Node3D
 
 # Everything the level knows: which faces have plates, which cells are solid,
-# and the link groups with their switches, bridges and split targets.
+# and the link groups with their switches, bridges, split targets and movers.
 # Every GridMap under this node is read when the level starts. Keep this node at the origin.
 #
 # Linking: switches, bridges and split tiles are linked by being painted in the
@@ -15,16 +15,23 @@ extends Node3D
 #
 # Tiles are thin plates lying on the faces between cells, so only the surfaces
 # a designer places are walkable (see GridMath.face_key).
+#
+# The parts of the level live in scripts/level/:
+#   TileInfo    an entry of faces and solid
+#   BrokenTile  a fragile tile that broke, until the next respawn puts it back
+#   GroupState  one GridMap (link group) with its switch state, bridges and mover tiles
+#   Bridge      one bridge plate and its animations
+#   Mover       one moving platform or lift, its path and its visuals
 
 # Switch meshes are only symbols, a normal plate is drawn under them with these
 @export var base_plate_mesh: Mesh
 @export var base_plate_material: Material
 
-# face key -> { "item": int, "grid": GridMap, "cell": Vector3i }
+# face key -> TileInfo of the plate (or cube side) lying on that face
 var faces := {}
-# cell -> { "item": int, "grid": GridMap } for cubes, pieces can never enter these cells
+# cell -> TileInfo for cubes, lift pillars and moving cubes, pieces can never enter these cells
 var solid := {}
-# GridMap -> { "mode", "on", "bridges", "signals", "targets" }
+# GridMap -> GroupState
 var groups := {}
 var start_cells: Array[Vector3i] = [Vector3i(1, 1, 2), Vector3i(1, 2, 2)]
 var start_gravity := Vector3i(0, -1, 0)
@@ -32,9 +39,9 @@ var start_gravity := Vector3i(0, -1, 0)
 # Bridges are only animated after the game's first update, at level start they just appear in place
 var bridges_ready := false
 # Fragile tiles broken since the last respawn, they come back when the block respawns
-var broken: Array[Dictionary] = []
+var broken: Array[BrokenTile] = []
 # Moving platforms and lifts, one per link group, see _build_movers. The game steps them.
-var movers: Array[Dictionary] = []
+var movers: Array[Mover] = []
 var _pillar_mesh: BoxMesh
 var _pillar_material: StandardMaterial3D
 
@@ -46,20 +53,15 @@ func _ready() -> void:
 	_build_movers()
 
 
+# ---------------------------------------------------------------- reading the GridMaps
+
 func _read_grid(gm: GridMap) -> void:
-	var g := {
-		"mode": LinkGroup.Mode.TOGGLE,
-		"on": false,
-		"bridges": [], # [{ "cell", "key", "node", "home", "normal", "shown", "source", "order" }]
-		"signals": [], # face keys
-		"targets": {}, # "A" / "B" -> [cell, normal]
-		"held": false, # a signal switch of the group is held right now
-	}
+	var g := GroupState.new()
 	# Plain GridMaps use the defaults, link groups have their own settings
 	var link := gm as LinkGroup
 	if link != null:
-		g["mode"] = link.mode
-		g["on"] = link.bridges_start_active
+		g.mode = link.mode
+		g.on = link.bridges_start_active
 	groups[gm] = g
 
 	for c in gm.get_used_cells():
@@ -68,75 +70,81 @@ func _read_grid(gm: GridMap) -> void:
 		var ob := gm.get_basis_with_orthogonal_index(ori)
 		# Plates lie on the bottom face of their cell, the orientation moves them to another face
 		var n := Vector3i((ob * Vector3.DOWN).round())
-		var k := GridMath.face_key(c, n)
 		match item:
 			Tiles.CUBE, Tiles.FRAGILE_CUBE:
-				# A cube fills its cell and all six of its faces are walkable
-				solid[c] = { "item": item, "grid": gm }
-				for d in GridMath.DIRS:
-					var dk := GridMath.face_key(c, d)
-					if not faces.has(dk):
-						faces[dk] = { "item": item, "grid": gm, "cell": c }
+				_add_cube(gm, c, item, item)
 			Tiles.START_CUBE, Tiles.GOAL_CUBE:
 				# A full cube like Tiles.CUBE, but its top face (+Y) is the start or the goal.
 				# The rotation in the GridMap is ignored on purpose: a cube looks the same
 				# in every rotation, so a rotated one would hide where the special face is.
 				# For a start or goal on a wall or a ceiling use the plate versions.
-				solid[c] = { "item": Tiles.CUBE, "grid": gm }
 				var top := Vector3i.UP
-				var special := Tiles.START if item == Tiles.START_CUBE else Tiles.GOAL
-				for d in GridMath.DIRS:
-					var dk := GridMath.face_key(c, d)
-					if not faces.has(dk):
-						faces[dk] = { "item": special if d == top else Tiles.CUBE, "grid": gm, "cell": c }
+				_add_cube(gm, c, Tiles.CUBE, Tiles.START if item == Tiles.START_CUBE else Tiles.GOAL)
 				if item == Tiles.START_CUBE:
 					# The block starts standing on top of the cube
 					start_cells = [c + top, c + top * 2]
 					start_gravity = -top
 			Tiles.MOVER_CUBE, Tiles.MOVER_SLAB:
 				# Turned into a moving node by _build_movers, one mover per group
-				g["mover_src"] = { "cell": c, "item": item, "ob": ob, "normal": n }
+				g.mover_src = { "cell": c, "item": item, "ob": ob, "normal": n }
 			Tiles.PATH_END:
 				# Only marks where the mover of this group turns around, invisible in the game
-				g["path_end"] = c
+				g.path_end = c
 				gm.set_cell_item(c, GridMap.INVALID_CELL_ITEM)
 			Tiles.LIFT_BASE:
 				# A normal cube the lift pillar grows out of
-				solid[c] = { "item": item, "grid": gm }
-				for d in GridMath.DIRS:
-					var dk := GridMath.face_key(c, d)
-					if not faces.has(dk):
-						faces[dk] = { "item": item, "grid": gm, "cell": c }
-				g["lift_base"] = c
+				_add_cube(gm, c, item, item)
+				g.lift_base = c
 			Tiles.BRIDGE:
-				# Bridges become separate nodes so each one can be animated,
-				# the GridMap cell is only used to paint them in the editor.
-				# Bridge faces are added and removed by update_bridges
-				var lib := gm.mesh_library
-				var mi := MeshInstance3D.new()
-				mi.mesh = lib.get_item_mesh(Tiles.BRIDGE)
-				add_child(mi)
-				var home := Transform3D(ob, Vector3(c)) * lib.get_item_mesh_transform(Tiles.BRIDGE)
-				mi.transform = home
-				mi.visible = false
-				gm.set_cell_item(c, GridMap.INVALID_CELL_ITEM)
-				g["bridges"].append({ "cell": c, "key": k, "node": mi, "home": home, "normal": n, "shown": false })
+				_add_bridge(gm, g, c, ob, n)
 			_:
-				# A plate overrides a cube face it lies on (so a goal plate on a cube works)
-				faces[k] = { "item": item, "grid": gm, "cell": c }
-				match item:
-					Tiles.START:
-						# The block starts standing on the start plate, gravity points into the plate
-						start_cells = [c, c - n]
-						start_gravity = n
-					Tiles.SIGNAL:
-						g["signals"].append(k)
-					Tiles.TARGET_A:
-						g["targets"]["A"] = [c, n]
-					Tiles.TARGET_B:
-						g["targets"]["B"] = [c, n]
-				if item in [Tiles.SOFT, Tiles.HEAVY, Tiles.SIGNAL, Tiles.SPLIT]:
-					_add_base_plate(c, ob)
+				_add_plate(gm, g, c, item, ob, n)
+
+
+# A cube fills its cell and all six of its faces are walkable. Its top face (+Y) gets
+# top_item, the other faces and the solid cell get item. A face that already has a plate
+# keeps it.
+func _add_cube(gm: GridMap, c: Vector3i, item: int, top_item: int) -> void:
+	solid[c] = TileInfo.new(item, gm, c)
+	for d in GridMath.DIRS:
+		var dk := GridMath.face_key(c, d)
+		if not faces.has(dk):
+			faces[dk] = TileInfo.new(top_item if d == Vector3i.UP else item, gm, c)
+
+
+# Bridges become separate nodes so each one can be animated,
+# the GridMap cell is only used to paint them in the editor.
+# Bridge faces are added and removed by update_bridges
+func _add_bridge(gm: GridMap, g: GroupState, c: Vector3i, ob: Basis, n: Vector3i) -> void:
+	var lib := gm.mesh_library
+	var mi := MeshInstance3D.new()
+	mi.mesh = lib.get_item_mesh(Tiles.BRIDGE)
+	add_child(mi)
+	var home := Transform3D(ob, Vector3(c)) * lib.get_item_mesh_transform(Tiles.BRIDGE)
+	mi.transform = home
+	mi.visible = false
+	gm.set_cell_item(c, GridMap.INVALID_CELL_ITEM)
+	g.bridges.append(Bridge.new(c, GridMath.face_key(c, n), mi, home, n))
+
+
+# Every other tile is a plate lying on face n of cell c
+func _add_plate(gm: GridMap, g: GroupState, c: Vector3i, item: int, ob: Basis, n: Vector3i) -> void:
+	var k := GridMath.face_key(c, n)
+	# A plate overrides a cube face it lies on (so a goal plate on a cube works)
+	faces[k] = TileInfo.new(item, gm, c)
+	match item:
+		Tiles.START:
+			# The block starts standing on the start plate, gravity points into the plate
+			start_cells = [c, c - n]
+			start_gravity = n
+		Tiles.SIGNAL:
+			g.signals.append(k)
+		Tiles.TARGET_A:
+			g.targets["A"] = [c, n]
+		Tiles.TARGET_B:
+			g.targets["B"] = [c, n]
+	if item in [Tiles.SOFT, Tiles.HEAVY, Tiles.SIGNAL, Tiles.SPLIT]:
+		_add_base_plate(c, ob)
 
 
 func _add_base_plate(c: Vector3i, ob: Basis) -> void:
@@ -147,6 +155,99 @@ func _add_base_plate(c: Vector3i, ob: Basis) -> void:
 	add_child(mi)
 
 
+# Toggle bridges (groups without signal switches) slide out of the land they are attached to.
+# Plates touching a static plate come out of it, the others come out of the neighbor plate
+# one step closer to land (breadth first search), so the bridge extends from the land outward.
+# Groups with signal switches are hold bridges and rise from below.
+func _compute_bridge_sources() -> void:
+	for gm in groups:
+		var g: GroupState = groups[gm]
+		g.bridge_style = GroupState.BridgeStyle.TOGGLE if g.signals.is_empty() else GroupState.BridgeStyle.HOLD
+		var bridges := g.bridges
+		var frontier: Array[Bridge] = []
+		for b in bridges:
+			b.order = -1
+			for d in GridMath.DIRS:
+				if Vector3(d).dot(Vector3(b.normal)) != 0.0:
+					continue
+				# Only static plates are in faces at this point, bridges are added later
+				if faces.has(GridMath.face_key(b.cell + d, b.normal)):
+					b.source = d
+					b.order = 0
+					frontier.append(b)
+					break
+		while not frontier.is_empty():
+			var next: Array[Bridge] = []
+			for b in frontier:
+				for o in bridges:
+					if o.order != -1 or o.normal != b.normal:
+						continue
+					var diff: Vector3i = b.cell - o.cell
+					if absi(diff.x) + absi(diff.y) + absi(diff.z) == 1:
+						o.source = diff
+						o.order = b.order + 1
+						next.append(o)
+			frontier = next
+
+		for b in bridges:
+			if b.order == -1:
+				# Not connected to land at all, slide in from any side
+				b.order = 0
+				b.source = GridMath.pick_forward(Vector3i(1, 0, 0), b.normal)
+
+
+# Builds the Mover of every group that has a Moving Cube or Moving Slab (see scripts/level/mover.gd).
+# The game decides when a mover steps (it has to carry the pieces), World only keeps
+# the faces, the solid cells and the visuals in order.
+func _build_movers() -> void:
+	_pillar_mesh = BoxMesh.new()
+	_pillar_mesh.size = Vector3(0.5, 1.0, 0.5)
+	_pillar_material = StandardMaterial3D.new()
+	_pillar_material.albedo_color = Color(0.45, 0.47, 0.52)
+	for gm in groups:
+		var g: GroupState = groups[gm]
+		if g.mover_src.is_empty():
+			continue
+		var src := g.mover_src
+		var start: Vector3i = src["cell"]
+		var end: Vector3i = g.path_end if g.path_end != null else start
+		var diff := end - start
+		# The path has to be a straight line along one axis, otherwise the mover stays in place
+		var axes := int(diff.x != 0) + int(diff.y != 0) + int(diff.z != 0)
+		if axes > 1:
+			push_warning("%s: Path End is not in a straight line with the mover, it will not move" % gm.name)
+			end = start
+			diff = Vector3i.ZERO
+		var lib: MeshLibrary = (gm as GridMap).mesh_library
+		var mi := MeshInstance3D.new()
+		mi.mesh = lib.get_item_mesh(src["item"])
+		add_child(mi)
+		gm.set_cell_item(start, GridMap.INVALID_CELL_ITEM)
+		var m := Mover.new()
+		m.grid = gm
+		m.group = g
+		m.cube = src["item"] == Tiles.MOVER_CUBE
+		m.normal = src["normal"]
+		m.ob = src["ob"]
+		m.mesh_xf = lib.get_item_mesh_transform(src["item"])
+		m.node = mi
+		m.start = start
+		m.end = end
+		m.dir = Vector3i(signi(diff.x), signi(diff.y), signi(diff.z))
+		m.cell = start
+		if g.lift_base != null:
+			m.is_lift = true
+			m.base = g.lift_base
+			var pillar := MeshInstance3D.new()
+			pillar.mesh = _pillar_mesh
+			pillar.material_override = _pillar_material
+			add_child(pillar)
+			m.pillar = pillar
+		movers.append(m)
+		_add_mover_parts(m)
+		m.place_at(Vector3(start))
+
+
 # ---------------------------------------------------------------- questions
 
 func has_plate(c: Vector3i, n: Vector3i) -> bool:
@@ -155,7 +256,7 @@ func has_plate(c: Vector3i, n: Vector3i) -> bool:
 
 func item_at(k: Vector3i) -> int:
 	if faces.has(k):
-		return faces[k]["item"]
+		return faces[k].item
 	return -1
 
 
@@ -216,12 +317,12 @@ func obstacle_boxes(center: Vector3, radius: float) -> Array[AABB]:
 	var shrink := Vector3(0.005, 0.005, 0.005)
 	var boxes: Array[AABB] = []
 	for k in faces:
-		var f: Dictionary = faces[k]
-		if f["item"] in [Tiles.CUBE, Tiles.FRAGILE_CUBE, Tiles.LIFT_BASE, Tiles.MOVER_CUBE]:
+		var f: TileInfo = faces[k]
+		if f.item in [Tiles.CUBE, Tiles.FRAGILE_CUBE, Tiles.LIFT_BASE, Tiles.MOVER_CUBE]:
 			continue # cubes are added as whole boxes below
 		if (Vector3(k) * 0.5).distance_to(center) > radius:
 			continue
-		var cell: Vector3i = f["cell"]
+		var cell := f.cell
 		var n := Vector3(k - cell * 2)
 		var size := Vector3(0.98, 0.98, 0.98) - n.abs() * 0.96
 		boxes.append(AABB(Vector3(k) * 0.5 - size * 0.5, size))
@@ -233,44 +334,46 @@ func obstacle_boxes(center: Vector3, radius: float) -> Array[AABB]:
 
 # Split A / Split B of the group the split switch at face k belongs to, "A" / "B" -> [cell, normal]
 func split_targets(k: Vector3i) -> Dictionary:
-	return groups[faces[k]["grid"]]["targets"]
+	return _group_at(k).targets
+
+
+func is_mover_face(k: Vector3i, m: Mover) -> bool:
+	return faces.has(k) and faces[k].mover == m
+
+
+# The group the tile on face k was painted in
+func _group_at(k: Vector3i) -> GroupState:
+	return groups[faces[k].grid]
 
 
 # ---------------------------------------------------------------- changes
 
 # A soft or heavy switch at face k was pressed
 func press_switch(k: Vector3i) -> void:
-	var g: Dictionary = groups[faces[k]["grid"]]
-	match g["mode"]:
-		LinkGroup.Mode.ON:
-			g["on"] = true
-		LinkGroup.Mode.OFF:
-			g["on"] = false
-		_:
-			g["on"] = not g["on"]
+	_group_at(k).press()
 
 
 func break_face(k: Vector3i) -> void:
-	var f: Dictionary = faces[k]
-	var c: Vector3i = f["cell"]
-	var gm := f["grid"] as GridMap
+	var f: TileInfo = faces[k]
+	var c := f.cell
+	var gm := f.grid
 	# Remember everything that is removed so restore_broken_tiles can put it back
 	var removed := {}
-	if f["item"] == Tiles.FRAGILE_CUBE:
+	if f.item == Tiles.FRAGILE_CUBE:
 		# Remove the whole cube, every face that still belongs to it
 		for fk in faces:
-			if faces[fk]["item"] == Tiles.FRAGILE_CUBE and faces[fk]["cell"] == c:
+			if faces[fk].item == Tiles.FRAGILE_CUBE and faces[fk].cell == c:
 				removed[fk] = faces[fk]
 	else:
 		removed[k] = f
-	broken.append({
-		"grid": gm,
-		"cell": c,
-		"item": gm.get_cell_item(c),
-		"ori": gm.get_cell_item_orientation(c),
-		"faces": removed,
-		"solid": solid.get(c),
-	})
+	var t := BrokenTile.new()
+	t.grid = gm
+	t.cell = c
+	t.item = gm.get_cell_item(c)
+	t.ori = gm.get_cell_item_orientation(c)
+	t.faces = removed
+	t.solid = solid.get(c)
+	broken.append(t)
 	for fk in removed:
 		faces.erase(fk)
 	solid.erase(c)
@@ -280,27 +383,61 @@ func break_face(k: Vector3i) -> void:
 # Puts back every fragile tile broken since the last call (used on respawn)
 func restore_broken_tiles() -> void:
 	for t in broken:
-		(t["grid"] as GridMap).set_cell_item(t["cell"], t["item"], t["ori"])
-		for fk in t["faces"]:
-			faces[fk] = t["faces"][fk]
-		if t["solid"] != null:
-			solid[t["cell"]] = t["solid"]
+		t.grid.set_cell_item(t.cell, t.item, t.ori)
+		for fk in t.faces:
+			faces[fk] = t.faces[fk]
+		if t.solid != null:
+			solid[t.cell] = t.solid
 	broken.clear()
 
 
-# Everything a move can change in the level: broken tiles and switch states.
-# Broken tiles are stored by one of their face keys, groups by GridMap name,
+# Shows or hides every bridge. held: face keys that small cubes are resting on,
+# a signal switch flips its group's bridges while it is held.
+# Logic changes right away, only the visuals are animated.
+func update_bridges(held: Array[Vector3i]) -> void:
+	for gm in groups:
+		var g: GroupState = groups[gm]
+		var signal_held := false
+		for k in held:
+			if g.signals.has(k):
+				signal_held = true
+		g.held = signal_held
+		var shown: bool = g.on != signal_held
+		var i := 0
+		for b in g.bridges:
+			if shown:
+				faces[b.key] = TileInfo.new(Tiles.BRIDGE, gm, b.cell)
+			else:
+				faces.erase(b.key)
+
+			if not bridges_ready:
+				b.shown = shown
+				b.set_instant(shown)
+			elif b.shown != shown:
+				b.shown = shown
+				if g.bridge_style == GroupState.BridgeStyle.TOGGLE:
+					b.animate_slide(shown)
+				else:
+					# Small delay per tile so the bridge builds up one plate after another
+					b.animate_rise(shown, i * 0.06)
+					i += 1
+
+
+# ---------------------------------------------------------------- state
+
+# Everything a move can change in the level: broken tiles, switch states and movers.
+# Broken tiles are stored by one of their face keys, groups and movers by GridMap name,
 # so the state survives a scene reload.
 func get_state() -> Dictionary:
 	var keys: Array[Vector3i] = []
 	for t in broken:
-		keys.append(t["faces"].keys()[0])
+		keys.append(t.faces.keys()[0])
 	var on := {}
 	for gm in groups:
-		on[gm.name] = groups[gm]["on"]
+		on[gm.name] = groups[gm].on
 	var mv := {}
 	for m in movers:
-		mv[(m["grid"] as GridMap).name] = [m["cell"], m["sign"]]
+		mv[m.grid.name] = [m.cell, m.heading]
 	return { "broken": keys, "on": on, "movers": mv }
 
 
@@ -311,351 +448,65 @@ func set_state(s: Dictionary) -> void:
 			break_face(k)
 	for gm in groups:
 		if s["on"].has(gm.name):
-			groups[gm]["on"] = s["on"][gm.name]
+			groups[gm].on = s["on"][gm.name]
 	for m in movers:
-		var gname: String = (m["grid"] as GridMap).name
+		var gname: String = m.grid.name
 		if s.get("movers", {}).has(gname):
 			_remove_mover_parts(m)
-			m["cell"] = s["movers"][gname][0]
-			m["sign"] = s["movers"][gname][1]
+			m.cell = s["movers"][gname][0]
+			m.heading = s["movers"][gname][1]
 			_add_mover_parts(m)
-			_place_mover_at(Vector3(m["cell"]), m)
+			m.place_at(Vector3(m.cell))
 
 
-# Shows or hides every bridge. held: face keys that small cubes are resting on,
-# a signal switch flips its group's bridges while it is held.
-# Logic changes right away, only the visuals are animated.
-func update_bridges(held: Array[Vector3i]) -> void:
-	for gm in groups:
-		var g: Dictionary = groups[gm]
-		var signal_held := false
-		for k in held:
-			if g["signals"].has(k):
-				signal_held = true
-		g["held"] = signal_held
-		var shown: bool = g["on"] != signal_held
-		var i := 0
-		for b in g["bridges"]:
-			var k: Vector3i = b["key"]
-			if shown:
-				faces[k] = { "item": Tiles.BRIDGE, "grid": gm, "cell": b["cell"] }
-			else:
-				faces.erase(k)
+# ---------------------------------------------------------------- movers in the tables
 
-			if not bridges_ready:
-				b["shown"] = shown
-				_set_bridge_instant(b, shown)
-			elif b["shown"] != shown:
-				b["shown"] = shown
-				if g["style"] == "toggle":
-					_animate_slide_bridge(b, shown)
-				else:
-					# Small delay per tile so the bridge builds up one plate after another
-					_animate_rise_bridge(b, shown, i * 0.06)
-					i += 1
+# The mover's faces and solid cells (moving cube, lift pillar) in its current cell
+func _add_mover_parts(m: Mover) -> void:
+	var gm := m.grid
+	var item := Tiles.MOVER_CUBE if m.cube else Tiles.MOVER_SLAB
+	for k in m.faces():
+		faces[k] = TileInfo.new(item, gm, m.cell, m)
+	if m.cube:
+		solid[m.cell] = TileInfo.new(Tiles.MOVER_CUBE, gm, m.cell, m)
+	m.pillar_cells = m.pillar_cells_for(m.cell)
+	for c in m.pillar_cells:
+		solid[c] = TileInfo.new(Tiles.LIFT_BASE, gm, c, m)
 
 
-# Toggle bridges (groups without signal switches) slide out of the land they are attached to.
-# Plates touching a static plate come out of it, the others come out of the neighbor plate
-# one step closer to land (breadth first search), so the bridge extends from the land outward.
-# Groups with signal switches are hold bridges and rise from below.
-func _compute_bridge_sources() -> void:
-	for gm in groups:
-		var g: Dictionary = groups[gm]
-		g["style"] = "toggle" if g["signals"].is_empty() else "hold"
-		var bridges: Array = g["bridges"]
-		var frontier: Array = []
-		for b in bridges:
-			b["order"] = -1
-			for d in GridMath.DIRS:
-				if Vector3(d).dot(Vector3(b["normal"])) != 0.0:
-					continue
-				# Only static plates are in faces at this point, bridges are added later
-				if faces.has(GridMath.face_key(b["cell"] + d, b["normal"])):
-					b["source"] = d
-					b["order"] = 0
-					frontier.append(b)
-					break
-		while not frontier.is_empty():
-			var next: Array = []
-			for b in frontier:
-				for o in bridges:
-					if o["order"] != -1 or o["normal"] != b["normal"]:
-						continue
-					var diff: Vector3i = b["cell"] - o["cell"]
-					if absi(diff.x) + absi(diff.y) + absi(diff.z) == 1:
-						o["source"] = diff
-						o["order"] = b["order"] + 1
-						next.append(o)
-			frontier = next
-
-		for b in bridges:
-			if b["order"] == -1:
-				# Not connected to land at all, slide in from any side
-				b["order"] = 0
-				b["source"] = GridMath.pick_forward(Vector3i(1, 0, 0), b["normal"])
-
-
-func _set_bridge_instant(b: Dictionary, shown: bool) -> void:
-	var node: MeshInstance3D = b["node"]
-	node.visible = shown
-	node.transform = b["home"]
-
-
-func _kill_bridge_tween(b: Dictionary) -> void:
-	# Stop an animation that is still running, e.g. when a switch is pressed twice quickly
-	if b.has("tween") and (b["tween"] as Tween).is_valid():
-		(b["tween"] as Tween).kill()
-
-
-# Slides the plate out of the land (shown) or back into it (hidden).
-# Every plate starts inside the land tile, plates further out travel further,
-# so the whole bridge extends like a tongue. It moves slightly below the surface
-# so it disappears under the land plate instead of flickering through it.
-func _animate_slide_bridge(b: Dictionary, shown: bool) -> void:
-	var node: MeshInstance3D = b["node"]
-	var home: Transform3D = b["home"]
-	var steps: int = b["order"] + 1
-	var inside := home.origin + Vector3(b["source"]) * steps + Vector3(b["normal"]) * 0.03
-	var duration := 0.15 + 0.1 * steps
-
-	_kill_bridge_tween(b)
-	var tw := create_tween()
-	b["tween"] = tw
-	if shown:
-		node.transform = home
-		node.position = inside
-		node.visible = true
-		tw.tween_property(node, "position", home.origin, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	else:
-		tw.tween_property(node, "position", inside, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-		tw.tween_callback(func() -> void:
-			node.visible = false
-			node.transform = home)
-
-
-# Hold bridges rise from below the surface and grow, and sink back when released
-func _animate_rise_bridge(b: Dictionary, shown: bool, delay: float) -> void:
-	var node: MeshInstance3D = b["node"]
-	var home: Transform3D = b["home"]
-	# Hidden position is one cell below the face, on the side away from the walkable surface
-	var below := home.translated(Vector3(b["normal"]))
-	var tiny := Vector3(0.1, 0.1, 0.1)
-
-	_kill_bridge_tween(b)
-	var tw := create_tween()
-	b["tween"] = tw
-	# Parallel so position and scale move together, the delay is set on each step
-	tw.set_parallel(true)
-	if shown:
-		# Start tiny and below the surface, practically invisible until it rises
-		node.transform = below
-		node.scale = tiny
-		node.visible = true
-		tw.tween_property(node, "position", home.origin, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(delay)
-		tw.tween_property(node, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(delay)
-	else:
-		tw.tween_property(node, "position", below.origin, 0.25).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN).set_delay(delay)
-		tw.tween_property(node, "scale", tiny, 0.25).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN).set_delay(delay)
-		tw.chain().tween_callback(func() -> void:
-			node.visible = false
-			node.transform = home)
-
-
-# ---------------------------------------------------------------- movers
-
-# A Moving Cube or Moving Slab painted in a link group travels in a straight line
-# between where it is painted and the Path End tile of the same group, one cell at a time,
-# back and forth. Groups with a signal switch only move while the signal is held.
-# With a Lift Base in the group it is a lift: a pillar fills the cells between the base
-# and the moving part. The base can be anywhere on that line, also deep below the level.
-# The game decides when a mover steps (it has to carry the pieces), this only keeps
-# the faces, the solid cells and the visuals in order.
-func _build_movers() -> void:
-	_pillar_mesh = BoxMesh.new()
-	_pillar_mesh.size = Vector3(0.5, 1.0, 0.5)
-	_pillar_material = StandardMaterial3D.new()
-	_pillar_material.albedo_color = Color(0.45, 0.47, 0.52)
-	for gm in groups:
-		var g: Dictionary = groups[gm]
-		if not g.has("mover_src"):
-			continue
-		var src: Dictionary = g["mover_src"]
-		var start: Vector3i = src["cell"]
-		var end: Vector3i = g.get("path_end", start)
-		var diff := end - start
-		# The path has to be a straight line along one axis, otherwise the mover stays in place
-		var axes := int(diff.x != 0) + int(diff.y != 0) + int(diff.z != 0)
-		if axes > 1:
-			push_warning("%s: Path End is not in a straight line with the mover, it will not move" % gm.name)
-			end = start
-			diff = Vector3i.ZERO
-		var lib: MeshLibrary = (gm as GridMap).mesh_library
-		var mi := MeshInstance3D.new()
-		mi.mesh = lib.get_item_mesh(src["item"])
-		add_child(mi)
-		gm.set_cell_item(start, GridMap.INVALID_CELL_ITEM)
-		var m := {
-			"grid": gm,
-			"group": g,
-			"cube": src["item"] == Tiles.MOVER_CUBE,
-			"normal": src["normal"], # plate normal, for a slab
-			"ob": src["ob"],
-			"mesh_xf": lib.get_item_mesh_transform(src["item"]),
-			"node": mi,
-			"start": start,
-			"end": end,
-			"dir": Vector3i(signi(diff.x), signi(diff.y), signi(diff.z)),
-			"sign": 1, # 1 heading to the end, -1 heading back to the start
-			"cell": start,
-			"moving": false,
-			"timer": 0.0,
-			"transit": [], # cells blocked while a step is running
-			"pillar_cells": [],
-		}
-		if g.has("lift_base"):
-			m["base"] = g["lift_base"]
-			var pillar := MeshInstance3D.new()
-			pillar.mesh = _pillar_mesh
-			pillar.material_override = _pillar_material
-			add_child(pillar)
-			m["pillar"] = pillar
-		movers.append(m)
-		_add_mover_parts(m)
-		_place_mover_at(Vector3(start), m)
-
-
-func mover_faces(m: Dictionary) -> Array[Vector3i]:
-	return mover_faces_at(m, m["cell"])
-
-
-# Faces the mover would have with its moving part in cell c
-func mover_faces_at(m: Dictionary, c: Vector3i) -> Array[Vector3i]:
-	var out: Array[Vector3i] = []
-	if m["cube"]:
-		for d in GridMath.DIRS:
-			out.append(GridMath.face_key(c, d))
-	else:
-		out.append(GridMath.face_key(c, m["normal"]))
-	return out
-
-
-func is_mover_face(k: Vector3i, m: Dictionary) -> bool:
-	return faces.has(k) and is_same(faces[k].get("mover"), m)
-
-
-# Next cell of the mover along its path, turning around at the ends
-func mover_next_cell(m: Dictionary) -> Vector3i:
-	if m["start"] == m["end"]:
-		return m["cell"]
-	if m["cell"] == m["end"]:
-		m["sign"] = -1
-	elif m["cell"] == m["start"]:
-		m["sign"] = 1
-	return m["cell"] + m["dir"] * m["sign"]
-
-
-func mover_at_end(m: Dictionary) -> bool:
-	return m["cell"] == m["end"] or m["cell"] == m["start"]
-
-
-# Cells between the lift base and the moving part, filled by the pillar
-func pillar_cells_for(m: Dictionary, top: Vector3i) -> Array[Vector3i]:
-	var out: Array[Vector3i] = []
-	if not m.has("base"):
-		return out
-	var base: Vector3i = m["base"]
-	var diff := top - base
-	var step := Vector3i(signi(diff.x), signi(diff.y), signi(diff.z))
-	var c := base + step
-	while c != top and step != Vector3i.ZERO:
-		out.append(c)
-		c += step
-	return out
-
-
-func _add_mover_parts(m: Dictionary) -> void:
-	var gm: GridMap = m["grid"]
-	var item := Tiles.MOVER_CUBE if m["cube"] else Tiles.MOVER_SLAB
-	for k in mover_faces(m):
-		faces[k] = { "item": item, "grid": gm, "cell": m["cell"], "mover": m }
-	if m["cube"]:
-		solid[m["cell"]] = { "item": Tiles.MOVER_CUBE, "grid": gm, "mover": m }
-	m["pillar_cells"] = pillar_cells_for(m, m["cell"])
-	for c in m["pillar_cells"]:
-		solid[c] = { "item": Tiles.LIFT_BASE, "grid": gm, "mover": m }
-
-
-func _remove_mover_parts(m: Dictionary) -> void:
-	for k in mover_faces(m):
+func _remove_mover_parts(m: Mover) -> void:
+	for k in m.faces():
 		if is_mover_face(k, m):
 			faces.erase(k)
-	for c in [m["cell"]] + m["pillar_cells"]:
-		if solid.has(c) and is_same(solid[c].get("mover"), m):
+	for c in [m.cell] + m.pillar_cells:
+		if solid.has(c) and solid[c].mover == m:
 			solid.erase(c)
 
 
 # Starts a step to next: while it runs the mover has no faces (nothing can land on it),
 # and the cells it moves through plus the ones its riders move into are blocked
-func begin_mover_step(m: Dictionary, next: Vector3i, rider_cells: Array[Vector3i]) -> void:
+func begin_mover_step(m: Mover, next: Vector3i, rider_cells: Array[Vector3i]) -> void:
 	_remove_mover_parts(m)
 	var blocked: Array[Vector3i] = []
 	blocked.append_array(rider_cells)
-	blocked.append_array(pillar_cells_for(m, m["cell"]))
-	blocked.append_array(pillar_cells_for(m, next))
-	if m["cube"]:
-		blocked.append(m["cell"])
+	blocked.append_array(m.pillar_cells_for(m.cell))
+	blocked.append_array(m.pillar_cells_for(next))
+	if m.cube:
+		blocked.append(m.cell)
 		blocked.append(next)
-	m["transit"] = []
+	m.transit = []
 	for c in blocked:
 		if not solid.has(c):
-			solid[c] = { "item": Tiles.MOVER_CUBE, "grid": m["grid"], "mover": m, "transit": true }
-			m["transit"].append(c)
-	m["moving"] = true
+			solid[c] = TileInfo.new(Tiles.MOVER_CUBE, m.grid, c, m, true)
+			m.transit.append(c)
+	m.moving = true
 
 
-func end_mover_step(m: Dictionary, next: Vector3i) -> void:
-	for c in m["transit"]:
-		if solid.has(c) and solid[c].get("transit", false):
+func end_mover_step(m: Mover, next: Vector3i) -> void:
+	for c in m.transit:
+		if solid.has(c) and solid[c].transit:
 			solid.erase(c)
-	m["transit"] = []
-	m["cell"] = next
+	m.transit = []
+	m.cell = next
 	_add_mover_parts(m)
-	m["moving"] = false
-
-
-# Moves the node (and the pillar) to next over duration with the same easing the
-# carried pieces use, then calls on_done
-func animate_mover(m: Dictionary, next: Vector3i, duration: float, on_done: Callable) -> void:
-	var tw := create_tween()
-	tw.tween_method(_place_mover_at.bind(m), Vector3(m["cell"]), Vector3(next), duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_callback(on_done)
-
-
-# Puts the moving part with its cell center at center and stretches the lift pillar to it
-func _place_mover_at(center: Vector3, m: Dictionary) -> void:
-	var ob: Basis = m["ob"]
-	var mesh_xf: Transform3D = m["mesh_xf"]
-	(m["node"] as MeshInstance3D).transform = Transform3D(ob, center) * mesh_xf
-	if not m.has("pillar"):
-		return
-	var pillar: MeshInstance3D = m["pillar"]
-	var base := Vector3(m["base"])
-	var u := center - base
-	if u.length() < 0.01:
-		pillar.visible = false
-		return
-	u = u.normalized()
-	var from := base + u * 0.5
-	# A slab lying on the face toward the base sits 0.2 further out, the pillar ends under it
-	var top_offset := 0.5
-	if not m["cube"] and Vector3(m["normal"]).dot(u) < -0.5:
-		top_offset = 0.7
-	var to := center - u * top_offset
-	var length := (to - from).dot(u)
-	if length <= 0.01:
-		pillar.visible = false
-		return
-	pillar.visible = true
-	var rot := Basis(Vector3.RIGHT, PI) if u.dot(Vector3.UP) < -0.99 else Basis(Quaternion(Vector3.UP, u))
-	pillar.transform = Transform3D(rot * Basis.from_scale(Vector3(1.0, length, 1.0)), (from + to) * 0.5)
+	m.moving = false
