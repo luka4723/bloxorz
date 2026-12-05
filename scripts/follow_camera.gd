@@ -36,9 +36,16 @@ var _last_target: Piece
 var _last_gravity := Vector3i.ZERO
 var _checked_target: Piece
 var _checked_cells: Array[Vector3i] = []
+# Grows by one every time the view changes, the game uses it to see that the
+# player is looking from somewhere new
+var view_serial := 0
+var _last_view := Vector2i.ZERO
 
 
 func _process(delta: float) -> void:
+	if Vector2i(yaw, height) != _last_view:
+		_last_view = Vector2i(yaw, height)
+		view_serial += 1
 	if not is_instance_valid(target):
 		return
 	# Pick the view again only when the piece lands on a new face or another piece
@@ -55,6 +62,11 @@ func _process(delta: float) -> void:
 	var k := 1.0 - exp(-smoothing * delta)
 	_focus = _focus.lerp(target.global_position, k)
 	global_transform = _transform_at(_focus, _eased(_yaw_t, yaw), _eased(_height_t, height))
+
+
+# True when the camera has arrived at its view and is not flying anywhere
+func is_settled() -> bool:
+	return _yaw_t == float(yaw) and _height_t == float(height) and Vector2i(yaw, height) == _last_view
 
 
 # Jumps straight to the target, used when the level starts

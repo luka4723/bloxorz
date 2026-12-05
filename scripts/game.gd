@@ -54,6 +54,24 @@ var pieces: Array[Piece] = []
 var active: Piece
 var game_over := false
 
+# Arrow keys and their screen direction (x = right, y = up)
+const MOVE_KEYS := {
+	"move_forward": Vector2(0, 1), "move_back": Vector2(0, -1),
+	"move_right": Vector2(1, 0), "move_left": Vector2(-1, 0)}
+# Grid direction of every arrow key. Taken from the screen, then turned together with
+# the piece whenever a move puts it on another surface (over an edge, onto a wall), so
+# the same key keeps going the same way and the opposite key brings it back. It is
+# taken from the screen again once the camera has moved to a new view and stopped.
+var key_dirs := {}
+var key_piece: Piece
+var key_serial := -1
+
+# Where a piece last climbed onto a wall or down from it:
+# piece -> { "cells", "from", "to" } (cells before the climb, gravity before and after).
+# Rolling back onto those cells puts the piece back on the surface it climbed from,
+# so climbing up and coming back down is undone exactly.
+var climb_origin := {}
+
 var world: World
 @onready var cam: FollowCamera = $Camera
 @onready var pieces_root: Node3D = $Pieces
@@ -89,6 +107,7 @@ func add_piece(cs: Array[Vector3i], g: Vector3i) -> Piece:
 
 func remove_piece(p: Piece) -> void:
 	pieces.erase(p)
+	climb_origin.erase(p)
 	p.queue_free()
 
 
@@ -102,6 +121,16 @@ func set_active(p: Piece) -> void:
 
 
 # Would cells cs overlap any piece other than p
+# Same set of cells, in any order
+func _same_cells(a: Array[Vector3i], b: Array[Vector3i]) -> bool:
+	if a.size() != b.size():
+		return false
+	for c in a:
+		if not b.has(c):
+			return false
+	return true
+
+
 func occupied_by_other(p: Piece, cs: Array[Vector3i]) -> bool:
 	for o in pieces:
 		if o == p:
@@ -138,10 +167,15 @@ func try_move(p: Piece, d: Vector3i, climbing := false) -> bool:
 		# surface it came from. If that roll is refused nothing changes.
 		if not climbing and allow_wall_climb and world.supported(p.cells, d):
 			var old_g := p.gravity
-			p.gravity = d
+			var old_cells: Array[Vector3i] = p.cells.duplicate()
+			var old_keys := key_dirs.duplicate()
+			climb_origin.erase(p)
+			set_gravity(p, d)
 			if try_move(p, -old_g, true):
+				climb_origin[p] = { "cells": old_cells, "from": old_g, "to": d }
 				return true
 			p.gravity = old_g
+			key_dirs = old_keys
 		if not climbing:
 			start_bump(p, pivot, axis, d)
 		return false
@@ -291,10 +325,47 @@ func _tipped_hits(t0: Transform3D, pivot: Vector3, axis: Vector3, angle: float, 
 	return false
 
 
+# Changes the piece's gravity. A 90 degree change turns the arrow key directions with
+# it (when they belong to this piece), anything else makes them come from the screen again.
+func set_gravity(p: Piece, new_g: Vector3i) -> void:
+	if new_g == p.gravity:
+		return
+	climb_origin.erase(p)
+	if p == key_piece and not key_dirs.is_empty():
+		var ax := Vector3(-p.gravity).cross(Vector3(-new_g))
+		if ax.length() > 0.1:
+			var r := Basis(ax.normalized(), PI / 2)
+			for k in key_dirs:
+				key_dirs[k] = Vector3i((r * Vector3(key_dirs[k])).round())
+		else:
+			key_dirs = {}
+	p.gravity = new_g
+
+
+# Grid direction for an arrow key, see key_dirs
+func key_dir(action: String) -> Vector3i:
+	var stale := key_dirs.is_empty() or key_piece != active \
+			or (cam.view_serial != key_serial and cam.is_settled())
+	for k in key_dirs:
+		if Vector3(key_dirs[k]).dot(Vector3(active.gravity)) != 0.0:
+			stale = true # the gravity changed some other way, e.g. respawn
+	if stale:
+		key_piece = active
+		key_serial = cam.view_serial
+		for k in MOVE_KEYS:
+			key_dirs[k] = cam.grid_dir(MOVE_KEYS[k], active.gravity)
+	return key_dirs[action]
+
+
 func start_roll(p: Piece, pivot: Vector3, axis: Vector3, angle: float, new_cells: Array[Vector3i], new_g: Vector3i, then_fall: bool) -> void:
 	# Logic state changes right away, the animation only catches up visually
 	p.cells = new_cells
-	p.gravity = new_g
+	set_gravity(p, new_g) # forgets the climb origin if the surface changed
+	# Rolled back onto the cells it climbed from: it rests on the surface it came from again
+	if not then_fall and climb_origin.has(p):
+		var origin: Dictionary = climb_origin[p]
+		if p.gravity == origin["to"] and _same_cells(p.cells, origin["cells"]):
+			set_gravity(p, origin["from"])
 	var done := func() -> void:
 		if then_fall:
 			start_fall(p)
@@ -481,6 +552,8 @@ func respawn(p: Piece) -> void:
 
 	p.cells = cells
 	p.gravity = world.start_gravity
+	climb_origin.erase(p)
+	key_dirs = {} # a new start, the arrow keys follow the screen again
 	set_active(p)
 
 	var target := GridMath.cells_center(cells)
@@ -543,19 +616,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		log_action("kocka:%d" % (pieces.find(active) + 1))
 		return
 
-	# Movement keys follow the screen (x = right, y = up), the camera picks the grid direction
-	var g := active.gravity
 	var before := take_snapshot()
 	var moved := true
 
-	if event.is_action_pressed("move_forward"):
-		try_move(active, cam.grid_dir(Vector2(0, 1), g))
-	elif event.is_action_pressed("move_back"):
-		try_move(active, cam.grid_dir(Vector2(0, -1), g))
-	elif event.is_action_pressed("move_right"):
-		try_move(active, cam.grid_dir(Vector2(1, 0), g))
-	elif event.is_action_pressed("move_left"):
-		try_move(active, cam.grid_dir(Vector2(-1, 0), g))
+	var move_key := ""
+	for k in MOVE_KEYS:
+		if event.is_action_pressed(k):
+			move_key = k
+	if move_key != "":
+		try_move(active, key_dir(move_key))
 	elif event.is_action_pressed("camera_left"):
 		cam.turn(-1)
 		moved = false
