@@ -1,0 +1,55 @@
+[gd_scene format=3 uid="uid://chp56y0i0a2wj"]
+
+[ext_resource type="Script" uid="uid://dad8qv2dewtrj" path="res://scripts/main_menu.gd" id="1_l6cm7"]
+[ext_resource type="Theme" uid="uid://dp2bumyghthlj" path="res://ui/menu_theme.tres" id="2_ekxnf"]
+[ext_resource type="Texture2D" uid="uid://c6uyiacckdgq" path="res://ui/menu_background.tres" id="3_bqqt6"]
+
+[node name="MainMenu" type="Control" unique_id=1669752637]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_ekxnf")
+script = ExtResource("1_l6cm7")
+
+[node name="Background" type="TextureRect" parent="." unique_id=191775748]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("3_bqqt6")
+expand_mode = 1
+
+[node name="VBoxContainer" type="VBoxContainer" parent="." unique_id=754065987]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="VBoxContainer" unique_id=1448184370]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 48
+text = "Source Block"
+
+[node name="PlayButton" type="Button" parent="VBoxContainer" unique_id=697603089]
+custom_minimum_size = Vector2(220, 50)
+layout_mode = 2
+text = "Play"
+
+[node name="QuitButton" type="Button" parent="VBoxContainer" unique_id=664725076]
+custom_minimum_size = Vector2(220, 50)
+layout_mode = 2
+text = "Quit"
+
+[connection signal="pressed" from="VBoxContainer/PlayButton" to="." method="_on_play_button_pressed"]
+[connection signal="pressed" from="VBoxContainer/QuitButton" to="." method="_on_quit_button_pressed"]
