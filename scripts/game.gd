@@ -556,11 +556,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		try_move(active, cam.grid_dir(Vector2(1, 0), g))
 	elif event.is_action_pressed("move_left"):
 		try_move(active, cam.grid_dir(Vector2(-1, 0), g))
-	elif event.is_action_pressed("turn_left"):
-		cam.turn()
+	elif event.is_action_pressed("camera_left"):
+		cam.turn(-1)
 		moved = false
-	elif event.is_action_pressed("turn_right"):
-		cam.toggle_height()
+	elif event.is_action_pressed("camera_right"):
+		cam.turn(1)
+		moved = false
+	elif event.is_action_pressed("camera_above"):
+		cam.height = 0
+		moved = false
+	elif event.is_action_pressed("camera_below"):
+		cam.height = 1
 		moved = false
 	elif event.is_action_pressed("toggle_wall_climb"):
 		allow_wall_climb = not allow_wall_climb

@@ -3,8 +3,8 @@ extends Camera3D
 
 # Follows the target piece without turning with it. The camera has eight views,
 # made of two independent choices:
-#   yaw:    four horizontal directions, 90 degrees apart (Q turns to the next one)
-#   height: 0 looks from above (offset.y), 1 from below (-offset.y) (E flips it)
+#   yaw:    four horizontal directions, 90 degrees apart (A / D turn left / right)
+#   height: 0 looks from above (offset.y, W), 1 from below (-offset.y, S)
 # Each view sees three faces of a cube. World up is always up on screen,
 # also when the camera looks from below.
 # When the piece moves onto a face the current view can't see, the camera turns
@@ -77,12 +77,9 @@ func shift(by: Vector3) -> void:
 	global_position += by
 
 
-func turn() -> void:
-	yaw += 1
-
-
-func toggle_height() -> void:
-	height = 1 - height
+# step 1 moves the camera to its right around the piece, -1 to its left
+func turn(step: int) -> void:
+	yaw += step
 
 
 # Makes the view see the face a piece with gravity g stands on, turning as little as possible
