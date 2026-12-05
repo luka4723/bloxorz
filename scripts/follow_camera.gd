@@ -58,35 +58,31 @@ func turn(step: int) -> void:
 
 
 # Grid direction along the surface (perpendicular to g) for an arrow key, key_dir uses
-# x = right, y = forward. from_g is the gravity the piece had on the wall it came from,
-# only used on a ceiling (ZERO if not known).
+# x = right, y = forward. It depends only on the surface and the view, never on earlier
+# moves, so in one place and one view a key always goes the same way.
 #   floor: forward goes the way the camera looks, right to the camera's right
 #   wall: the floor directions turned onto the wall, the way a piece turns when it
 #     rolls from the floor onto it (over an edge or by sticking to it). So the key that
 #     takes the piece from the floor onto a wall keeps going the same way on the wall,
 #     and the opposite key brings it back.
-#   ceiling: the directions of the wall the piece came from, turned onto the ceiling the
-#     same way. Two different walls would give two different turns, so the ceiling has
-#     to remember the wall, then the opposite key always brings the piece back to it.
-#     Without a wall (e.g. the level starts there) forward is toward the camera.
+#   ceiling: as on screen, forward is up on screen (away from the camera when it looks
+#     from above, toward it from below) and right is the camera's right. This agrees
+#     with the walls along one axis only: over an edge to a wall along the other axis
+#     the same key can take the piece back.
 # Uses the view the camera is heading to, so input doesn't change mid flight.
-func grid_dir(key_dir: Vector2, g: Vector3i, from_g := Vector3i.ZERO) -> Vector3i:
-	var dirs := _surface_dirs(g, from_g)
+func grid_dir(key_dir: Vector2, g: Vector3i) -> Vector3i:
+	var dirs := _surface_dirs(g)
 	return dirs[0] * int(key_dir.y) + dirs[1] * int(key_dir.x)
 
 
 # [forward, right] on the surface the piece with gravity g stands on
-func _surface_dirs(g: Vector3i, from_g: Vector3i) -> Array[Vector3i]:
-	if g.y < 0:
-		return _floor_dirs()
-	if g.y == 0:
-		return _turned(_floor_dirs(), Vector3.UP, Vector3(-g))
-	if from_g != Vector3i.ZERO and from_g.y == 0:
-		var wall := _turned(_floor_dirs(), Vector3.UP, Vector3(-from_g))
-		return _turned(wall, Vector3(-from_g), Vector3.DOWN)
+func _surface_dirs(g: Vector3i) -> Array[Vector3i]:
 	var f := _floor_dirs()
-	var forward := -f[0]
-	return [forward, Vector3i(Vector3(forward).cross(Vector3.DOWN).round())]
+	if g.y < 0:
+		return f
+	if g.y == 0:
+		return _turned(f, Vector3.UP, Vector3(-g))
+	return [-f[0] if height == 1 else f[0], f[1]]
 
 
 func _floor_dirs() -> Array[Vector3i]:
