@@ -176,15 +176,18 @@ func _obstacles() -> Array[AABB]:
 # Grid direction along the surface (perpendicular to g) for an arrow key, key_dir uses
 # x = right, y = forward. The surface decides the two axes, the camera only which way
 # along them:
-#   floor or ceiling: forward goes the way the camera looks (also when it looks from
-#     below), right goes to the camera's right
 #   wall: forward and back go up and down the wall, right and left along it, to the
 #     camera's right
+#   floor or ceiling: forward goes the way the camera looks when it looks from above,
+#     toward the camera when it looks from below, right goes to the camera's right.
+#     Both ways forward is up on screen, so it agrees with the wall: a piece that goes
+#     over an edge between a wall and a floor or ceiling comes back with the other key.
 # Uses the view the camera is heading to, so input doesn't change mid flight.
 func grid_dir(key_dir: Vector2, g: Vector3i) -> Vector3i:
 	var b := _transform_at(Vector3.ZERO, yaw, height).basis
 	var right := b.x # always level, the camera keeps world up
-	var forward := Vector3.UP if g.y == 0 else Vector3(-b.z.x, 0.0, -b.z.z)
+	var look := Vector3(-b.z.x, 0.0, -b.z.z)
+	var forward := Vector3.UP if g.y == 0 else (look if height == 0 else -look)
 	var want := right * key_dir.x + forward * key_dir.y
 	var best := Vector3i.ZERO
 	var best_dot := -INF
