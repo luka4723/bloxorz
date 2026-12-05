@@ -1,8 +1,9 @@
 [gd_resource type="Environment" format=3 uid="uid://bsxpq3x44k0v7"]
 
 [resource]
-background_mode = 1
+background_mode = 3
 background_color = Color(0.20392157, 0.27450982, 0.5568628, 1)
+background_canvas_max_layer = -1
 ambient_light_source = 2
 ambient_light_color = Color(0.827451, 0.8745098, 0.92156863, 1)
 ambient_light_energy = 0.75
