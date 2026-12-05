@@ -21,6 +21,10 @@ var target: Piece
 # Set by the game, used to find what hides the piece
 var world: World
 var pieces: Array[Piece] = []
+# Turns together with the camera, so the faces in view are always the lit ones
+var sun: DirectionalLight3D
+var _sun_dir := Vector3.UP # toward the sun as the scene places it, for view (0, 0)
+var _sun_ready := false
 
 # The view being shown or flown to. yaw is not wrapped to 0..3, so turning
 # always animates the short way (3 -> 4 is one step, not three back)
@@ -72,6 +76,7 @@ func _process(delta: float) -> void:
 	var k := 1.0 - exp(-smoothing * delta)
 	_focus = _focus.lerp(target.global_position, k)
 	global_transform = _transform_at(_focus, y, h)
+	_turn_sun(y, h)
 
 
 # Jumps straight to the target, used when the level starts
@@ -83,6 +88,7 @@ func snap_to_target() -> void:
 	_height.snap(float(height))
 	_focus = target.global_position
 	global_transform = _transform_at(_focus, float(yaw), float(height))
+	_turn_sun(float(yaw), float(height))
 
 
 # Looks from above or from below, whichever sees more of the 8 corners of the target
@@ -224,3 +230,18 @@ func _offset_at(y: float, h: float) -> Vector3:
 func _transform_at(focus: Vector3, y: float, h: float) -> Transform3D:
 	var pos := focus + _offset_at(y, h)
 	return Transform3D(Basis.looking_at(focus - pos, Vector3.UP), pos)
+
+
+# Moves the sun around the piece the same way the camera moves: it turns with the yaw,
+# and goes below when the camera does. In view (0, 0) it is where the scene puts it, so
+# the light always falls on the faces the camera looks at.
+func _turn_sun(y: float, h: float) -> void:
+	if sun == null:
+		return
+	if not _sun_ready:
+		_sun_dir = sun.global_transform.basis.z # toward the sun
+		_sun_ready = true
+	var d := Basis(Vector3.UP, PI / 2 * y) * Vector3(_sun_dir.x, _sun_dir.y * cos(PI * h), _sun_dir.z)
+	var t := sun.global_transform
+	t.basis = Basis.looking_at(-d.normalized(), Vector3.UP)
+	sun.global_transform = t
