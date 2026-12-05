@@ -2,7 +2,7 @@ class_name Piece
 extends Node3D
 
 # One piece: the full block (two cells) or a small cube after a split (one cell).
-# The game sets cells, gravity and forward, this node only draws and animates them.
+# The game sets cells and gravity, this node only draws and animates them.
 
 @export var active_material: StandardMaterial3D
 @export var idle_material: StandardMaterial3D
@@ -12,7 +12,6 @@ const BUMP_HIT := 0.35
 
 var cells: Array[Vector3i] = []
 var gravity := Vector3i(0, -1, 0)
-var forward := Vector3i(-1, 0, 0) # camera forward, always perpendicular to gravity
 
 @onready var model: MeshInstance3D = $Model
 
@@ -45,10 +44,9 @@ var waiting_for_mover := false
 
 
 # Call before add_child, _ready uses these values
-func setup(cs: Array[Vector3i], g: Vector3i, f: Vector3i) -> void:
+func setup(cs: Array[Vector3i], g: Vector3i) -> void:
 	cells = cs.duplicate()
 	gravity = g
-	forward = f
 
 
 func _ready() -> void:
