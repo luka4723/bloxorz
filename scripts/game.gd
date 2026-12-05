@@ -58,6 +58,8 @@ var game_over := false
 const MOVE_KEYS := {
 	"move_forward": Vector2(0, 1), "move_back": Vector2(0, -1),
 	"move_right": Vector2(1, 0), "move_left": Vector2(-1, 0)}
+# Piece -> gravity it had on the wall it came from when it went onto a ceiling
+var ceiling_from := {}
 
 var world: World
 @onready var cam: FollowCamera = $Camera
@@ -94,6 +96,7 @@ func add_piece(cs: Array[Vector3i], g: Vector3i) -> Piece:
 
 func remove_piece(p: Piece) -> void:
 	pieces.erase(p)
+	ceiling_from.erase(p)
 	p.queue_free()
 
 
@@ -291,14 +294,16 @@ func _tipped_hits(t0: Transform3D, pivot: Vector3, axis: Vector3, angle: float, 
 
 
 func set_gravity(p: Piece, new_g: Vector3i) -> void:
+	if new_g.y > 0 and p.gravity.y == 0:
+		ceiling_from[p] = p.gravity
 	p.gravity = new_g
 
 
-# Grid direction for an arrow key, see FollowCamera.grid_dir. It depends only on where
-# the piece is and on the view, never on earlier moves, so from one place every key
-# does its own move.
+# Grid direction for an arrow key, see FollowCamera.grid_dir. On a floor or a wall it
+# depends only on where the piece is and on the view, on a ceiling also on the wall
+# the piece came from.
 func key_dir(action: String) -> Vector3i:
-	return cam.grid_dir(MOVE_KEYS[action], active.gravity)
+	return cam.grid_dir(MOVE_KEYS[action], active.gravity, ceiling_from.get(active, Vector3i.ZERO))
 
 
 func start_roll(p: Piece, pivot: Vector3, axis: Vector3, angle: float, new_cells: Array[Vector3i], new_g: Vector3i, then_fall: bool) -> void:
@@ -491,6 +496,7 @@ func respawn(p: Piece) -> void:
 
 	p.cells = cells
 	p.gravity = world.start_gravity
+	ceiling_from.erase(p)
 	set_active(p)
 
 	var target := GridMath.cells_center(cells)

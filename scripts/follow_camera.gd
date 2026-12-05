@@ -174,31 +174,51 @@ func _obstacles() -> Array[AABB]:
 
 
 # Grid direction along the surface (perpendicular to g) for an arrow key, key_dir uses
-# x = right, y = forward. Every surface is treated like a floor the piece stands on:
-#   forward: the axis of the surface the camera looks along the most (the camera's
-#     view direction laid flat on the surface). On a ceiling seen from below it is
-#     the other way, toward the camera, so forward is up on screen there.
-#   right: to the right of forward as seen by the piece standing on the surface.
-# On a floor seen from above this is the way the camera looks and the camera's right.
+# x = right, y = forward. from_g is the gravity the piece had on the wall it came from,
+# only used on a ceiling (ZERO if not known).
+#   floor: forward goes the way the camera looks, right to the camera's right
+#   wall: the floor directions turned onto the wall, the way a piece turns when it
+#     rolls from the floor onto it (over an edge or by sticking to it). So the key that
+#     takes the piece from the floor onto a wall keeps going the same way on the wall,
+#     and the opposite key brings it back.
+#   ceiling: the directions of the wall the piece came from, turned onto the ceiling the
+#     same way. Two different walls would give two different turns, so the ceiling has
+#     to remember the wall, then the opposite key always brings the piece back to it.
+#     Without a wall (e.g. the level starts there) forward is toward the camera.
 # Uses the view the camera is heading to, so input doesn't change mid flight.
-func grid_dir(key_dir: Vector2, g: Vector3i) -> Vector3i:
+func grid_dir(key_dir: Vector2, g: Vector3i, from_g := Vector3i.ZERO) -> Vector3i:
+	var dirs := _surface_dirs(g, from_g)
+	return dirs[0] * int(key_dir.y) + dirs[1] * int(key_dir.x)
+
+
+# [forward, right] on the surface the piece with gravity g stands on
+func _surface_dirs(g: Vector3i, from_g: Vector3i) -> Array[Vector3i]:
+	if g.y < 0:
+		return _floor_dirs()
+	if g.y == 0:
+		return _turned(_floor_dirs(), Vector3.UP, Vector3(-g))
+	if from_g != Vector3i.ZERO and from_g.y == 0:
+		var wall := _turned(_floor_dirs(), Vector3.UP, Vector3(-from_g))
+		return _turned(wall, Vector3(-from_g), Vector3.DOWN)
+	var f := _floor_dirs()
+	var forward := -f[0]
+	return [forward, Vector3i(Vector3(forward).cross(Vector3.DOWN).round())]
+
+
+func _floor_dirs() -> Array[Vector3i]:
 	var b := _transform_at(Vector3.ZERO, yaw, height).basis
-	var n := Vector3(-g) # surface up, as the piece sees it
-	var look := -b.z
-	var flat := look - n * look.dot(n)
-	if g.y > 0 and height == 1:
-		flat = -flat
-	var forward := Vector3i.ZERO
-	var best_dot := -INF
-	for d in GridMath.DIRS:
-		if Vector3(d).dot(n) != 0.0:
-			continue
-		var dot := Vector3(d).dot(flat)
-		if dot > best_dot:
-			best_dot = dot
-			forward = d
-	var right := Vector3i(Vector3(forward).cross(n).round())
-	return forward * int(key_dir.y) + right * int(key_dir.x)
+	var look := Vector3(-b.z.x, 0.0, -b.z.z)
+	var forward := Vector3i(int(signf(look.x)), 0, 0) if absf(look.x) > absf(look.z) else Vector3i(0, 0, int(signf(look.z)))
+	return [forward, Vector3i(Vector3(forward).cross(Vector3.UP).round())]
+
+
+# Directions turned by the quarter turn that takes surface normal from_n to to_n
+func _turned(dirs: Array[Vector3i], from_n: Vector3, to_n: Vector3) -> Array[Vector3i]:
+	var r := Basis(from_n.cross(to_n).normalized(), PI / 2)
+	var out: Array[Vector3i] = []
+	for d in dirs:
+		out.append(Vector3i((r * Vector3(d)).round()))
+	return out
 
 
 # How many of the points have a free line to the camera in view (y, h)
