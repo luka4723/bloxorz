@@ -54,7 +54,7 @@ var pieces: Array[Piece] = []
 var active: Piece
 var game_over := false
 
-# Arrow keys and their screen direction (x = right, y = up)
+# Arrow keys and their direction (x = right, y = forward), see FollowCamera.grid_dir
 const MOVE_KEYS := {
 	"move_forward": Vector2(0, 1), "move_back": Vector2(0, -1),
 	"move_right": Vector2(1, 0), "move_left": Vector2(-1, 0)}
@@ -294,11 +294,9 @@ func set_gravity(p: Piece, new_g: Vector3i) -> void:
 	p.gravity = new_g
 
 
-# Grid direction for an arrow key: the one that looks most like the arrow on screen,
-# in the view the camera shows (or is flying to). It depends only on where the piece
-# is and on the view, never on earlier moves, so from one place every key does its
-# own move. Over some edges this means the way back is the arrow that points back on
-# screen, not always the opposite of the key that was pressed.
+# Grid direction for an arrow key, see FollowCamera.grid_dir. It depends only on where
+# the piece is and on the view, never on earlier moves, so from one place every key
+# does its own move.
 func key_dir(action: String) -> Vector3i:
 	return cam.grid_dir(MOVE_KEYS[action], active.gravity)
 

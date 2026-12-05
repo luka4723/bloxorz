@@ -173,18 +173,25 @@ func _obstacles() -> Array[AABB]:
 	return boxes
 
 
-# Grid direction along the surface (perpendicular to g) that looks most like
-# screen_dir on screen, screen_dir uses x = right, y = up.
+# Grid direction along the surface (perpendicular to g) for an arrow key, key_dir uses
+# x = right, y = forward. The surface decides the two axes, the camera only which way
+# along them:
+#   floor or ceiling: forward goes the way the camera looks (also when it looks from
+#     below), right goes to the camera's right
+#   wall: forward and back go up and down the wall, right and left along it, to the
+#     camera's right
 # Uses the view the camera is heading to, so input doesn't change mid flight.
-func grid_dir(screen_dir: Vector2, g: Vector3i) -> Vector3i:
+func grid_dir(key_dir: Vector2, g: Vector3i) -> Vector3i:
 	var b := _transform_at(Vector3.ZERO, yaw, height).basis
+	var right := b.x # always level, the camera keeps world up
+	var forward := Vector3.UP if g.y == 0 else Vector3(-b.z.x, 0.0, -b.z.z)
+	var want := right * key_dir.x + forward * key_dir.y
 	var best := Vector3i.ZERO
 	var best_dot := -INF
 	for d in GridMath.DIRS:
 		if Vector3(d).dot(Vector3(g)) != 0.0:
 			continue
-		var s := Vector2(Vector3(d).dot(b.x), Vector3(d).dot(b.y)).normalized()
-		var dot := s.dot(screen_dir)
+		var dot := Vector3(d).dot(want)
 		if dot > best_dot:
 			best_dot = dot
 			best = d
