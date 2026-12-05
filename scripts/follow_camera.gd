@@ -77,6 +77,17 @@ func shift(by: Vector3) -> void:
 	global_position += by
 
 
+# Turns the view by r around pivot right away, without animation (used by respawn, which turns the
+# piece by the same r), so on screen nothing turns
+func turn_at_once(r: Basis, pivot: Vector3) -> void:
+	_focus = pivot + r * (_focus - pivot)
+	frame = _snapped(r * frame)
+	_shown = (r.get_rotation_quaternion() * _shown).normalized()
+	# Right now, not in the next _process: the piece has already turned, and a frame
+	# drawn in between would show it turned on screen for a moment
+	global_transform = _transform_at(_focus, _shown)
+
+
 # Turns the view 90 degrees around the piece, dir is 1 or -1
 func turn(dir := 1) -> void:
 	frame = _snapped(Basis(frame.y, PI / 2 * dir) * frame)

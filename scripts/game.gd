@@ -441,12 +441,11 @@ func win() -> void:
 	get_tree().create_timer(1.2).timeout.connect(next_level)
 
 
-# Falling into the void drops the full block back onto the spawn point from above.
-# The falling piece is moved by one rigid transform (rotation + translation) that turns
-# the old gravity into the spawn gravity, so it keeps its speed and pose. The camera moves
-# along with it without turning (world up stays up on screen) and picks the view that
-# sees the spawn face.
-# A lying block lands lying across the spawn plate if there is room for it.
+# Falling into the void drops the full block back onto the spawn point from the sky.
+# It keeps the pose it fell in, as seen on screen, and never turns on the way back:
+# standing, it lands on the spawn plate; lying, with one half on it and the other
+# wherever there is room, or on whatever is in the way (and then tips over as usual).
+# Only a small cube grows into the standing block. The camera moves and turns along with it.
 # The level keeps its state (bridges and switches stay as they are), only broken
 # fragile tiles come back, so the level can never become unwinnable.
 func respawn(p: Piece) -> void:
@@ -456,7 +455,9 @@ func respawn(p: Piece) -> void:
 			remove_piece(o)
 	world.restore_broken_tiles()
 
-	# Rotation that turns the old gravity into the spawn gravity
+	# Rotation that turns the old gravity into the spawn gravity. The piece and the camera
+	# both turn by it at once, so on screen the piece keeps the pose it fell in: upright on
+	# screen it lands upright, lying it lands lying the same way.
 	var g_old := Vector3(p.gravity)
 	var g_new := Vector3(world.start_gravity)
 	var r := Basis.IDENTITY
@@ -464,16 +465,15 @@ func respawn(p: Piece) -> void:
 		r = Basis(Vector3(GridMath.pick_forward(Vector3i(1, 0, 0), p.gravity)), PI)
 	elif g_old.dot(g_new) < 0.5:
 		r = Basis(g_old.cross(g_new).normalized(), PI / 2)
-
 	var old_pos := p.global_position
 	var b := r * p.global_transform.basis
 	b = Basis(b.x.round(), b.y.round(), b.z.round())
-
-	# Choose where it lands, keeping the pose it falls in when possible
-	var spawn: Vector3i = world.start_cells[0] # the cell standing on the start plate
-	var cells: Array[Vector3i] = world.start_cells.duplicate()
 	var end_basis := b
 	var grow := false
+
+	# Cells in that pose at the spawn point: standing on it, or lying with one half on it
+	var spawn: Vector3i = world.start_cells[0] # the cell standing on the start plate
+	var cells: Array[Vector3i] = world.start_cells.duplicate()
 	if p.is_small():
 		# A small cube from a split grows back into the full block during the drop.
 		# A cube looks the same in every pose, so it can take the standing pose right away.
@@ -481,18 +481,41 @@ func respawn(p: Piece) -> void:
 		b = end_basis
 		grow = true
 	elif absf(b.y.dot(g_new)) < 0.5:
-		# Lying: put the other half on whichever side of the spawn has a plate under it
+		# Lying: the other half goes on the side of the spawn with a plate under it,
+		# else on a side where nothing stands, else on either one (it lands on what is there)
 		var axis := Vector3i(b.y.round())
-		var found := false
+		var best := -1
 		for d in [axis, -axis]:
-			var other: Vector3i = spawn + d
-			if world.has_plate(other, world.start_gravity) and not world.solid.has(other):
-				cells = [spawn, other]
-				found = true
-				break
-		if not found:
-			# No room to lie down, turn upright during the drop
+			var pair: Array[Vector3i] = [spawn, spawn + d]
+			var score := 0 # a cube there, the block comes down on top of it
+			if not world.solid.has(spawn + d):
+				if world.plate_between(pair):
+					continue # a thin wall plate right between the two halves, nothing to land on
+				score = 1
+				if world.has_plate(spawn + d, world.start_gravity):
+					score = 2
+			if score > best:
+				best = score
+				cells = pair
+		if best < 0:
+			# Thin wall plates on both sides cut through where it would lie, only then it turns upright
 			end_basis = GridMath.basis_for_cells(cells)
+
+	# Drops from the sky along the spawn gravity onto the first thing in the way: the start
+	# plate, or whatever stands where the other half comes down
+	var cs: Array[Vector3i] = []
+	for c in cells:
+		cs.append(c - world.start_gravity * int(RESPAWN_HEIGHT))
+	for i in int(RESPAWN_HEIGHT) * 2:
+		if world.partly_supported(cs, world.start_gravity):
+			break
+		var next: Array[Vector3i] = []
+		for c in cs:
+			next.append(c + world.start_gravity)
+		if world.any_solid(next) or world.plate_between(next):
+			break
+		cs = next
+	cells = cs
 
 	p.cells = cells
 	p.gravity = world.start_gravity
@@ -502,8 +525,15 @@ func respawn(p: Piece) -> void:
 	var top := target - g_new * RESPAWN_HEIGHT
 	p.global_transform = Transform3D(b, top)
 	cam.shift(top - old_pos)
+	cam.turn_at_once(r, top)
 
-	p.play_land(target, end_basis, func() -> void: on_landed(p), grow)
+	# Lying half on something and half over nothing, it tips over or falls on as usual
+	var landed := func() -> void:
+		if world.supported(p.cells, p.gravity):
+			on_landed(p)
+		else:
+			start_fall(p)
+	p.play_land(target, end_basis, landed, grow)
 
 
 # R key and winning reload the scene, which resets everything including bridges
