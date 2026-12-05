@@ -445,6 +445,11 @@ func refresh_world() -> void:
 		if p.is_small():
 			held.append(GridMath.face_key(p.cells[0], p.gravity))
 	world.update_bridges(held)
+	# Fragile tiles stop floating under a piece
+	var resting: Array[Vector3i] = []
+	for p in pieces:
+		resting.append_array(world.resting_faces(p.cells, p.gravity))
+	world.set_occupied(resting)
 	for p in pieces.duplicate():
 		if not p.is_animating() and not p.carried and not world.supported(p.cells, p.gravity):
 			start_fall(p)

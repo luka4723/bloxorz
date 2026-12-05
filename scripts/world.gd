@@ -46,6 +46,17 @@ var _see_through: Array[Dictionary] = []
 var _ghost_material: StandardMaterial3D
 @export var see_through_color := Color(0.91, 0.93, 0.76, 0.25)
 
+# Fragile tiles float a little and fall when they break, see _extract_fragile
+const FRAGILE_FLOAT := 0.12       # how far they sink while floating, in cells
+const FRAGILE_FLOAT_SPEED := 2.5  # radians per second, about 2.5 s for one float
+const FRAGILE_DROP := 8.0         # how far a broken tile falls before it disappears
+const FRAGILE_DROP_TIME := 0.9
+# [GridMap, cell] -> { "node", "home", "up", "phase", "offset", "broken", "tween" }
+var fragile_tiles := {}
+# [GridMap, cell] of the tiles a piece rests on, they stop floating (see set_occupied)
+var _occupied := {}
+var _float_time := 0.0
+
 func _ready() -> void:
 	# A skin with its own tiles replaces the tile library before the grids are read,
 	# so everything built from the library (bridges, movers) uses the skin too
@@ -151,6 +162,8 @@ func _read_grid(gm: GridMap) -> void:
 						g["targets"]["B"] = [c, n]
 				if item in [Tiles.SOFT, Tiles.HEAVY, Tiles.SIGNAL, Tiles.SPLIT]:
 					_add_base_plate(c, ob)
+		if item == Tiles.FRAGILE or item == Tiles.FRAGILE_CUBE:
+			_extract_fragile(gm, c, ob, n)
 
 
 func _add_base_plate(c: Vector3i, ob: Basis) -> void:
@@ -290,13 +303,19 @@ func break_face(k: Vector3i) -> void:
 	for fk in removed:
 		faces.erase(fk)
 	solid.erase(c)
-	gm.set_cell_item(c, GridMap.INVALID_CELL_ITEM)
+	if fragile_tiles.has([gm, c]):
+		_drop_fragile(fragile_tiles[[gm, c]])
+	else:
+		gm.set_cell_item(c, GridMap.INVALID_CELL_ITEM)
 
 
 # Puts back every fragile tile broken since the last call (used on respawn)
 func restore_broken_tiles() -> void:
 	for t in broken:
 		(t["grid"] as GridMap).set_cell_item(t["cell"], t["item"], t["ori"])
+		var key := [t["grid"], t["cell"]]
+		if fragile_tiles.has(key):
+			_return_fragile(fragile_tiles[key])
 		for fk in t["faces"]:
 			faces[fk] = t["faces"][fk]
 		if t["solid"] != null:
@@ -796,3 +815,77 @@ func hidden_count(points: Array[Vector3], o: Vector3) -> int:
 		if not tiles_between(one, o).is_empty():
 			n += 1
 	return n
+
+# ---------------------------------------------------------------- fragile tiles
+
+# A fragile tile becomes a node of its own, so it can float and fall on its own.
+# Like bridges, the GridMap cell is only used to paint it in the editor.
+func _extract_fragile(gm: GridMap, c: Vector3i, ob: Basis, n: Vector3i) -> void:
+	var lib := gm.mesh_library
+	var item := gm.get_cell_item(c)
+	var mi := MeshInstance3D.new()
+	mi.mesh = lib.get_item_mesh(item)
+	add_child(mi)
+	var home := Transform3D(ob, Vector3(c)) * lib.get_item_mesh_transform(item)
+	mi.transform = home
+	gm.set_cell_item(c, GridMap.INVALID_CELL_ITEM)
+	fragile_tiles[[gm, c]] = {
+		"node": mi, "home": home,
+		"up": -Vector3(n), # away from the face the piece stands on
+		"phase": randf() * TAU, # every tile floats in its own rhythm
+		"offset": 0.0, "broken": false, "tween": null,
+	}
+
+
+# Face keys pieces rest on, the fragile tiles under them stop floating
+func set_occupied(keys: Array[Vector3i]) -> void:
+	_occupied.clear()
+	for k in keys:
+		if faces.has(k):
+			_occupied[[faces[k]["grid"], faces[k]["cell"]]] = true
+
+
+func _process(delta: float) -> void:
+	_float_time += delta
+	for key in fragile_tiles:
+		var t: Dictionary = fragile_tiles[key]
+		if t["broken"]:
+			continue
+		# Only below the home position (sin - 1 is 0 to -2), so a tile never pushes into a piece
+		var goal := 0.0
+		if not _occupied.has(key):
+			goal = (sin(_float_time * FRAGILE_FLOAT_SPEED + t["phase"]) - 1.0) * 0.5 * FRAGILE_FLOAT
+		t["offset"] = lerpf(t["offset"], goal, 1.0 - exp(-12.0 * delta))
+		var home: Transform3D = t["home"]
+		var up: Vector3 = t["up"]
+		(t["node"] as Node3D).transform = Transform3D(home.basis, home.origin + up * t["offset"])
+
+
+func _drop_fragile(t: Dictionary) -> void:
+	t["broken"] = true
+	var node: Node3D = t["node"]
+	if not bridges_ready:
+		# A saved state is being restored (undo), the tile is just gone
+		node.hide()
+		return
+	var home: Transform3D = t["home"]
+	var up: Vector3 = t["up"]
+	var spin := Vector3(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5), randf_range(-1.5, 1.5))
+	var tw := create_tween().set_parallel()
+	tw.tween_property(node, "position", home.origin - up * FRAGILE_DROP, FRAGILE_DROP_TIME) \
+				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(node, "rotation", node.rotation + spin, FRAGILE_DROP_TIME)
+	tw.chain().tween_callback(node.hide)
+	t["tween"] = tw
+
+
+# Puts a broken tile back in place (used on respawn)
+func _return_fragile(t: Dictionary) -> void:
+	if t["tween"] != null:
+		(t["tween"] as Tween).kill()
+	t["tween"] = null
+	t["broken"] = false
+	t["offset"] = 0.0
+	var node: Node3D = t["node"]
+	node.transform = t["home"]
+	node.show()
