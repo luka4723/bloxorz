@@ -67,6 +67,12 @@ var world: World
 @onready var cam: FollowCamera = $Camera
 @onready var pieces_root: Node3D = $Pieces
 
+# The lights of the scene (not the ambient light) dim while a piece falls out of the
+# level and come back while it drops onto the spawn point. 1 is full light, 0 dark.
+var light_level := 1.0: set = _set_light_level
+var _light_energy := {} # Light3D -> its energy at full light
+var _light_tween: Tween
+
 
 func _ready() -> void:
 	# The level is added here, its _ready reads the GridMaps before add_child returns
@@ -76,6 +82,9 @@ func _ready() -> void:
 	add_child(world)
 	cam.world = world
 	cam.pieces = pieces # the same array, so the camera always sees the current pieces
+	for l in find_children("*", "Light3D", true, false):
+		if not pieces_root.is_ancestor_of(l):
+			_light_energy[l] = (l as Light3D).light_energy
 	if pending_restore.is_empty():
 		set_active(add_piece(world.start_cells, world.start_gravity))
 	else:
@@ -92,6 +101,7 @@ func add_piece(cs: Array[Vector3i], g: Vector3i) -> Piece:
 	var p: Piece = PIECE_SCENE.instantiate()
 	p.setup(cs, g)
 	pieces_root.add_child(p)
+	p.set_light_scale(light_level)
 	pieces.append(p)
 	return p
 
@@ -352,6 +362,7 @@ func start_fall(p: Piece) -> void:
 			if pieces.has(p):
 				respawn(p)
 		p.play_void(Vector3(p.gravity), VOID_ACCEL, VOID_MAX_SPEED, VOID_FALL_TIME, to_spawn)
+		fade_lights(0.0, VOID_FALL_TIME)
 		return
 
 	var done := func() -> void:
@@ -533,6 +544,8 @@ func respawn(p: Piece) -> void:
 			on_landed(p)
 		else:
 			start_fall(p)
+	# Back to full light just as it lands: the drop keeps the speed of the fall
+	fade_lights(1.0, RESPAWN_HEIGHT / VOID_MAX_SPEED)
 	p.play_land(target, end_basis, landed, grow)
 
 
@@ -938,3 +951,22 @@ func update_hud() -> void:
 		return
 	status_changed.emit(pieces.find(active) + 1, pieces.size(), allow_wall_climb, allow_edge_wrap, active.gravity)
 	state_changed.emit(state_text())
+
+
+# ---------------------------------------------------------------- light
+
+# Dims or brightens the lights to level `to` over `time` seconds
+func fade_lights(to: float, time: float) -> void:
+	if _light_tween != null:
+		_light_tween.kill()
+	_light_tween = create_tween()
+	_light_tween.tween_property(self, "light_level", to, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _set_light_level(v: float) -> void:
+	light_level = v
+	for l in _light_energy:
+		if is_instance_valid(l):
+			l.light_energy = _light_energy[l] * v
+	for p in pieces:
+		p.set_light_scale(v)
