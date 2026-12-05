@@ -1,23 +1,18 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://cx4tes727658u"]
 
 [ext_resource type="Script" uid="uid://bauvk1hn5f7t1" path="res://scripts/world.gd" id="1_mofoo"]
 [ext_resource type="MeshLibrary" uid="uid://cbg4mpb0pnmg7" path="res://levels/tiles.tres" id="2_nr3cb"]
-
-[sub_resource type="BoxMesh" id="BoxMesh_3xvcc"]
-size = Vector3(0.98, 0.2, 0.98)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_psjq4"]
-albedo_color = Color(0.5019608, 0.5294118, 0.6039216, 1)
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/floor_pad.res" id="4_pad"]
 
 [node name="Level" type="Node3D" unique_id=1765843309]
 script = ExtResource("1_mofoo")
-base_plate_mesh = SubResource("BoxMesh_3xvcc")
-base_plate_material = SubResource("StandardMaterial3D_psjq4")
+base_plate_mesh = ExtResource("4_pad")
 
 [node name="Floor" type="GridMap" parent="." unique_id=38528506]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, -0.5, -0.5)
 mesh_library = ExtResource("2_nr3cb")
 cell_size = Vector3(1, 1, 1)
 data = {
-"cells": PackedInt32Array(0, 0, 3, 0, 1, 3, 1, 0, 3, 1, 1, 3, 2, 0, 5, 3, 0, 5, -131068, 0, 3, -65532, 0, 3, 4, 0, 3, -131067, 65535, 3, -131067, 0, 3, -131067, 1, 3, -131066, 65535, 3, -131066, 0, 3, -131066, 1, 3, -327673, 65535, 3, -327673, 0, 3, -327673, 1, 3, -327672, 65535, 3, -327672, 0, 3, -327672, 1, 3, -327671, 65535, 3, -327671, 0, 3, -327671, 1, 3, -262137, 1, 1, -131072, 1, 3, -65536, 1, 3, -131075, 1, 3, -131074, 1, 3, -131073, 1, 3, -196608, 1, 3, -131075, 2, 3, -131074, 2, 3, -1, 1, 3, -65539, 1, 2, -131075, 3, 3, -131074, 3, 3)
+"cells": PackedInt32Array(0, 0, 3, 0, 1, 3, 1, 0, 3, -131068, 0, 3, -65532, 0, 3, 4, 0, 3, -131067, 65535, 3, -131067, 0, 3, -131067, 1, 3, -131066, 65535, 3, -131066, 0, 3, -131066, 1, 3, -327673, 65535, 3, -327673, 0, 3, -327672, 65535, 3, -327672, 0, 3, -327672, 1, 3, -327671, 65535, 3, -327671, 0, 3, -327671, 1, 3, -131072, 1, 3, -65536, 1, 3, -131074, 1, 3, -131073, 1, 3, -196608, 1, 3, -131075, 2, 3, -131074, 2, 3, -1, 1, 3, -131075, 3, 3, -131074, 3, 3, -131075, 1, 13, 2, 65535, 786436, 3, 65535, 786436, 1, 1, 3, -262137, 1, 1)
 }
+metadata/_editor_floor_ = Vector3(0, 0, 0)

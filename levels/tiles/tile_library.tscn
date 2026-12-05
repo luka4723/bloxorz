@@ -1,0 +1,84 @@
+[gd_scene format=3 uid="uid://cnvcedwruce4k"]
+
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/floor_pad.res" id="1_hcgeu"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/goal_pad.res" id="2_5nt38"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/start_pad.res" id="3_hqib1"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/solid_block.res" id="4_o1uvb"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/fragile_pad.res" id="5_qxvj0"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/button_round.res" id="6_xsl0g"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/button_heavy.res" id="7_gy2xl"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/button_signal.res" id="8_myxcu"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/bridge.res" id="9_0w1ux"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/button_split.res" id="10_xl3ao"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/split_target_a.res" id="11_uipln"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/split_target_b.res" id="12_qqduc"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/start_block.res" id="13_yl5lo"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/moving_block.res" id="15_kivtf"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/moving_pad.res" id="16_y0woa"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/path_end.res" id="17_3k0vd"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/lift_base.res" id="18_y0xrj"]
+
+[node name="TileLibrary" type="Node3D" unique_id=1532563622]
+
+[node name="Floor" type="MeshInstance3D" parent="." unique_id=1967581783]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+mesh = ExtResource("1_hcgeu")
+
+[node name="Goal" type="MeshInstance3D" parent="." unique_id=1003953944]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+mesh = ExtResource("2_5nt38")
+
+[node name="Start" type="MeshInstance3D" parent="." unique_id=886534596]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+mesh = ExtResource("3_hqib1")
+
+[node name="Cube" type="MeshInstance3D" parent="." unique_id=726755798]
+mesh = ExtResource("4_o1uvb")
+
+[node name="Fragile" type="MeshInstance3D" parent="." unique_id=944271494]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+mesh = ExtResource("5_qxvj0")
+
+[node name="Soft Switch" type="MeshInstance3D" parent="." unique_id=89492999]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+mesh = ExtResource("6_xsl0g")
+
+[node name="Heavy Switch" type="MeshInstance3D" parent="." unique_id=827969122]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+mesh = ExtResource("7_gy2xl")
+
+[node name="Signal Switch" type="MeshInstance3D" parent="." unique_id=130601290]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+mesh = ExtResource("8_myxcu")
+
+[node name="Bridge" type="MeshInstance3D" parent="." unique_id=2051278296]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.60001004, 0)
+mesh = ExtResource("9_0w1ux")
+
+[node name="Split Switch" type="MeshInstance3D" parent="." unique_id=1494688176]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+mesh = ExtResource("10_xl3ao")
+
+[node name="Split A" type="MeshInstance3D" parent="." unique_id=1154683339]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.608, 0)
+mesh = ExtResource("11_uipln")
+
+[node name="Split B" type="MeshInstance3D" parent="." unique_id=426971709]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.608, 0)
+mesh = ExtResource("12_qqduc")
+
+[node name="Start Cube" type="MeshInstance3D" parent="." unique_id=1033619831]
+mesh = ExtResource("13_yl5lo")
+
+[node name="Moving Cube" type="MeshInstance3D" parent="." unique_id=59270694]
+mesh = ExtResource("15_kivtf")
+
+[node name="Moving Slab" type="MeshInstance3D" parent="." unique_id=1525920139]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+mesh = ExtResource("16_y0woa")
+
+[node name="Path End" type="MeshInstance3D" parent="." unique_id=388292925]
+mesh = ExtResource("17_3k0vd")
+
+[node name="Lift Base" type="MeshInstance3D" parent="." unique_id=969790026]
+mesh = ExtResource("18_y0xrj")

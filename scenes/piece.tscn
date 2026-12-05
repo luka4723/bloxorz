@@ -1,21 +1,20 @@
 [gd_scene format=3 uid="uid://3kh66gep07pw"]
 
 [ext_resource type="Script" uid="uid://skcl4eefks7o" path="res://scripts/piece.gd" id="1_gebih"]
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_s58gp"]
-albedo_color = Color(0.9490196, 0.6, 0.14901961, 1)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_h2rng"]
-albedo_color = Color(0.6, 0.4, 0.14901961, 1)
-
-[sub_resource type="BoxMesh" id="BoxMesh_bk0gq"]
-resource_local_to_scene = true
-size = Vector3(0.96, 1.96, 0.96)
+[ext_resource type="Mesh" path="res://assets/models/baked/player.res" id="2_model"]
+[ext_resource type="Material" path="res://assets/models/baked/player_idle.tres" id="3_idle"]
 
 [node name="Piece" type="Node3D" unique_id=1119748993]
 script = ExtResource("1_gebih")
-active_material = SubResource("StandardMaterial3D_s58gp")
-idle_material = SubResource("StandardMaterial3D_h2rng")
+idle_material = ExtResource("3_idle")
 
 [node name="Model" type="MeshInstance3D" parent="." unique_id=583676636]
-mesh = SubResource("BoxMesh_bk0gq")
+layers = 2
+mesh = ExtResource("2_model")
+
+[node name="SpillLight" type="OmniLight3D" parent="."]
+light_color = Color(1, 0.09411765, 0.49019608, 1)
+light_energy = 0.6
+light_specular = 0.0
+light_cull_mask = 1
+omni_range = 2.5

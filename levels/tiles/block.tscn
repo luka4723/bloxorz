@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://c1u2cv2wgbdun"]
+
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/solid_block.res" id="1_vo1cf"]
+
+[node name="Block" type="MeshInstance3D" unique_id=631875126]
+mesh = ExtResource("1_vo1cf")

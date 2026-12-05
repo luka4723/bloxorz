@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://bmrlt8bulcbm0"]
+
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/floor_pad.res" id="1_whnqv"]
+
+[node name="Tile" type="MeshInstance3D" unique_id=1610920552]
+mesh = ExtResource("1_whnqv")

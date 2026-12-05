@@ -2,19 +2,22 @@ class_name Piece
 extends Node3D
 
 # One piece: the full block (two cells) or a small cube after a split (one cell).
-# The game sets cells, gravity and forward, this node only draws and animates them.
+# The game sets cells and gravity, this node only draws and animates them.
 
 @export var active_material: StandardMaterial3D
 @export var idle_material: StandardMaterial3D
 
 # Part of a bump or squash spent moving into the wall, the rest is coming back
 const BUMP_HIT := 0.35
+const FULL_MESH := preload("res://assets/models/baked/player.res")
+const HALF_MESH := preload("res://assets/models/baked/player_half.res")
 
 var cells: Array[Vector3i] = []
 var gravity := Vector3i(0, -1, 0)
-var forward := Vector3i(-1, 0, 0) # camera forward, always perpendicular to gravity
 
 @onready var model: MeshInstance3D = $Model
+@onready var spill_light: OmniLight3D = $SpillLight
+@onready var _spill_energy: float = spill_light.light_energy
 
 # Animation state ("" means idle)
 var _anim := ""
@@ -38,18 +41,21 @@ var _from_rot := Quaternion.IDENTITY
 var _to_rot := Quaternion.IDENTITY
 var _grow := false # a small cube grows into the full block during the drop
 
+# Riding a moving platform or lift: the game moves the cells, this only moves the node along
+var carried := false
+# Hanging in the air for a moment because a platform is arriving under it (see Game.start_fall)
+var waiting_for_mover := false
+
 
 # Call before add_child, _ready uses these values
-func setup(cs: Array[Vector3i], g: Vector3i, f: Vector3i) -> void:
+func setup(cs: Array[Vector3i], g: Vector3i) -> void:
 	cells = cs.duplicate()
 	gravity = g
-	forward = f
 
 
 func _ready() -> void:
 	# Slightly smaller than the cells, plates and cubes end exactly at the cell faces
-	var box := model.mesh as BoxMesh
-	box.size = Vector3(0.96, 0.96, 0.96) if is_small() else Vector3(0.96, 1.96, 0.96)
+	model.mesh = HALF_MESH if is_small() else FULL_MESH
 	global_transform = Transform3D(GridMath.basis_for_cells(cells), GridMath.cells_center(cells))
 	set_highlighted(false)
 
@@ -62,17 +68,23 @@ func is_animating() -> bool:
 	return _anim != ""
 
 
+func is_falling() -> bool:
+	return _anim == "fall" or _anim == "void" or _anim == "land"
+
+
 func set_highlighted(on: bool) -> void:
 	model.material_override = active_material if on else idle_material
+	spill_light.light_energy = _spill_energy * (1.0 if on else 0.65)
 
 
 func half_size() -> Vector3:
-	return (model.mesh as BoxMesh).size * 0.5
+	return model.mesh.get_aabb().size * model.scale.abs() * 0.5
 
 
 # Model height along its long axis, 0.96 for a small cube and 1.96 for the full block
 func _set_model_height(h: float) -> void:
-	(model.mesh as BoxMesh).size = Vector3(0.96, h, 0.96)
+	model.mesh = FULL_MESH
+	model.scale.y = h / FULL_MESH.get_aabb().size.y
 
 
 # Rotates around pivot, then calls on_done
@@ -127,6 +139,19 @@ func play_land(target: Vector3, end_basis: Basis, on_done: Callable, grow := fal
 	_land_total = global_position.distance_to(target)
 	_from_rot = global_transform.basis.get_rotation_quaternion()
 	_to_rot = end_basis.get_rotation_quaternion()
+
+
+# Moves along with a platform by offset, with the same easing the platform uses
+func play_carry(offset: Vector3, duration: float) -> void:
+	carried = true
+	var tw := create_tween()
+	tw.tween_property(self, "global_position", global_position + offset, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+# The platform step is over, the node snaps exactly onto the (already moved) cells
+func end_carry() -> void:
+	carried = false
+	global_position = GridMath.cells_center(cells)
 
 
 func _start(kind: String, duration: float, on_done: Callable) -> void:
