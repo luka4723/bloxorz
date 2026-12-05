@@ -1,0 +1,6 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "InactivePlayer"
+albedo_color = Color(0.60411763, 0.061176468, 0.31862745, 1)
+roughness = 0.88

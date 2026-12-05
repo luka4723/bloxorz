@@ -1,10 +1,6 @@
 [gd_scene format=3 uid="uid://c1u2cv2wgbdun"]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_v64f5"]
-albedo_color = Color(0.4, 0.43137255, 0.5019608, 1)
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/solid_block.res" id="1_vo1cf"]
 
-[sub_resource type="BoxMesh" id="BoxMesh_bk0gq"]
-material = SubResource("StandardMaterial3D_v64f5")
-
-[node name="Block" type="MeshInstance3D" unique_id=293459460]
-mesh = SubResource("BoxMesh_bk0gq")
+[node name="Block" type="MeshInstance3D" unique_id=631875126]
+mesh = ExtResource("1_vo1cf")

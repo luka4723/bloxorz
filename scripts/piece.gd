@@ -9,6 +9,8 @@ extends Node3D
 
 # Part of a bump or squash spent moving into the wall, the rest is coming back
 const BUMP_HIT := 0.35
+const FULL_MESH := preload("res://assets/models/baked/player.res")
+const HALF_MESH := preload("res://assets/models/baked/player_half.res")
 
 var cells: Array[Vector3i] = []
 var gravity := Vector3i(0, -1, 0)
@@ -51,8 +53,7 @@ func setup(cs: Array[Vector3i], g: Vector3i) -> void:
 
 func _ready() -> void:
 	# Slightly smaller than the cells, plates and cubes end exactly at the cell faces
-	var box := model.mesh as BoxMesh
-	box.size = Vector3(0.96, 0.96, 0.96) if is_small() else Vector3(0.96, 1.96, 0.96)
+	model.mesh = HALF_MESH if is_small() else FULL_MESH
 	global_transform = Transform3D(GridMath.basis_for_cells(cells), GridMath.cells_center(cells))
 	set_highlighted(false)
 
@@ -74,12 +75,13 @@ func set_highlighted(on: bool) -> void:
 
 
 func half_size() -> Vector3:
-	return (model.mesh as BoxMesh).size * 0.5
+	return model.mesh.get_aabb().size * model.scale.abs() * 0.5
 
 
 # Model height along its long axis, 0.96 for a small cube and 1.96 for the full block
 func _set_model_height(h: float) -> void:
-	(model.mesh as BoxMesh).size = Vector3(0.96, h, 0.96)
+	model.mesh = FULL_MESH
+	model.scale.y = h / FULL_MESH.get_aabb().size.y
 
 
 # Rotates around pivot, then calls on_done
