@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://c2uwx7516eiju"]
 
 [ext_resource type="Script" uid="uid://vhsichnibim3" path="res://scripts/pause_menu.gd" id="1_n87rw"]
+[ext_resource type="Theme" uid="uid://dp2bumyghthlj" path="res://ui/menu_theme.tres" id="2_myx47"]
 
 [node name="PauseMenu" type="CanvasLayer" unique_id=910397815]
 process_mode = 3
@@ -13,7 +14,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0, 0, 0, 0.5882353)
+color = Color(0.10980392, 0.14509805, 0.3882353, 1)
 
 [node name="VBoxContainer" type="VBoxContainer" parent="." unique_id=1359658120]
 anchors_preset = 8
@@ -27,6 +28,7 @@ offset_right = 20.0
 offset_bottom = 20.0
 grow_horizontal = 2
 grow_vertical = 2
+theme = ExtResource("2_myx47")
 theme_override_constants/separation = 16
 
 [node name="Title" type="Label" parent="VBoxContainer" unique_id=1987867182]
