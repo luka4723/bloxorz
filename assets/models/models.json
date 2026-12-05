@@ -156,29 +156,6 @@
 				1.0
 			]
 		},
-		"fragile_block": {
-			"description": "Exact unit block, centered on its grid cell.",
-			"file": "fragile_block.glb",
-			"maximum_xyz": [
-				0.5,
-				0.50600004196167,
-				0.5
-			],
-			"minimum_xyz": [
-				-0.5,
-				-0.5,
-				-0.5
-			],
-			"parts": [
-				"Block",
-				"FragileMark"
-			],
-			"size_xyz": [
-				1.0,
-				1.00600004196167,
-				1.0
-			]
-		},
 		"fragile_pad": {
 			"description": "0.9-cell footprint and half-thickness; gaps indicate low weight capacity.",
 			"file": "fragile_pad.glb",

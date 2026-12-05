@@ -193,11 +193,9 @@ func marker(parent: Node3D, kind: String, surface_y: float) -> void:
 func build_models() -> void:
 	pad(model_node("floor_pad", "Continuous 1-cell pad; cream front, muted green underside."))
 	pad(model_node("fragile_pad", "0.9-cell footprint and half-thickness; gaps indicate low weight capacity."), true)
-	for key in ["solid_block", "fragile_block", "moving_block", "lift_base"]:
+	for key in ["solid_block", "moving_block", "lift_base"]:
 		var node := model_node(key, "Exact unit block, centered on its grid cell.")
 		box(node, "Block", Vector3.ONE, Vector3.ZERO)
-		if key == "fragile_block":
-			box(node, "FragileMark", Vector3(0.32, 0.006, 0.055), Vector3(0, 0.503, 0), "Underside")
 	for key in ["moving_pad"]:
 		pad(model_node(key, "Same footprint and mounting as the static pad."))
 	for key in ["start_pad", "goal_pad", "split_target_a", "split_target_b"]:
@@ -416,7 +414,7 @@ func build_showcase() -> void:
 		showcase.add_child(instance)
 		instance.owner = showcase
 		instance.position = Vector3((index % 6 - 2.5) * 2.8, 0, (index / 6 - 1.5) * 3.2)
-		if key in ["player", "player_half", "solid_block", "moving_block", "fragile_block", "lift_base", "start_block", "goal_block", "lift_pillar"]:
+		if key in ["player", "player_half", "solid_block", "moving_block", "lift_base", "start_block", "goal_block", "lift_pillar"]:
 			instance.position.y = bounds(models[key]).size.y * 0.5
 		if key.begins_with("button_"):
 			var support := load(OUTPUT + "floor_pad.glb") as PackedScene
