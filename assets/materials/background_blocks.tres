@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://assets/materials/background_blocks.gdshader" id="1_blocks"]
+
+[resource]
+resource_name = "BlueBackgroundBlocks"
+shader = ExtResource("1_blocks")
+shader_parameter/fog_start = 0.3
+shader_parameter/fog_end = 0.95

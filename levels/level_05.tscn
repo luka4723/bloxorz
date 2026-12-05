@@ -1,0 +1,29 @@
+[gd_scene format=3 uid="uid://ca04n6ntwe5xl"]
+
+[ext_resource type="Script" uid="uid://bauvk1hn5f7t1" path="res://scripts/world.gd" id="1_world"]
+[ext_resource type="MeshLibrary" uid="uid://cbg4mpb0pnmg7" path="res://levels/tiles.tres" id="2_tiles"]
+[ext_resource type="Script" uid="uid://ba11bpnp5l2n3" path="res://scripts/link_group.gd" id="3_link"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/floor_pad.res" id="4_pad"]
+
+[node name="Level" type="Node3D" unique_id=1765843312]
+script = ExtResource("1_world")
+base_plate_mesh = ExtResource("4_pad")
+
+[node name="Floor" type="GridMap" parent="." unique_id=38528509]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, -0.5, -0.5)
+mesh_library = ExtResource("2_tiles")
+cell_size = Vector3(1, 1, 1)
+data = {
+"cells": PackedInt32Array(0, 9, 0, 0, 10, 0, 0, 11, 0, 1, 9, 0, 1, 10, 1, 1, 11, 0, 2, 9, 0, 2, 10, 0, 2, 11, 0, 3, 9, 0, 3, 10, 0, 3, 11, 0, 4, 9, 0, 4, 11, 0, 5, 9, 0, 5, 10, 0, 5, 11, 0, 262144, 4, 0, 262144, 5, 2, 262144, 6, 0, 262145, 4, 0, 262145, 5, 0, 262145, 6, 0, 262146, 4, 0, 262146, 5, 0, 262146, 6, 0, 262147, 4, 0, 262147, 5, 0, 262147, 6, 0, 262148, 4, 0, 262148, 6, 0, 262149, 4, 0, 262149, 5, 0, 589832, 0, 0, 589832, 1, 0, 589832, 2, 0, 589832, 3, 0, 589833, 0, 0, 589833, 1, 0, 589833, 2, 0, 589833, 3, 0, 589834, 0, 0, 589834, 1, 0, 589834, 2, 0, 589834, 3, 0, 589835, 0, 0, 589835, 1, 0, 589835, 2, 0, 589835, 3, 0, 589836, 0, 0, 589836, 1, 0, 589836, 3, 0, 589837, 0, 0, 589837, 1, 0, 589837, 2, 0, 589837, 3, 0, 524295, 2, 0, 458759, 3, 0, 393222, 3, 0, 327686, 4, 0, 262149, 6, 0, 196610, 7, 0, 131074, 8, 0)
+}
+metadata/_editor_floor_ = Vector3(0, 1, 0)
+
+[node name="Split" type="GridMap" parent="." unique_id=1835594395]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, -0.5, -0.5)
+mesh_library = ExtResource("2_tiles")
+cell_size = Vector3(1, 1, 1)
+data = {
+"cells": PackedInt32Array(4, 10, 11, 262148, 5, 10, 589836, 2, 12)
+}
+script = ExtResource("3_link")
+metadata/_editor_floor_ = Vector3(0, 4, 0)

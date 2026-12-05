@@ -11,3 +11,6 @@ enum Mode { TOGGLE, ON, OFF }
 # TOGGLE flips the bridges on every press, ON only builds them, OFF only removes them
 @export var mode := Mode.TOGGLE
 @export var bridges_start_active := false
+# When closed, every bridge plate lies hidden under the land plate next to it. When the
+# bridge opens the plates slide out under the gap until they meet, then rise into place together
+@export var fold_bridges := false

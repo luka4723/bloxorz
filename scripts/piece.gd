@@ -18,6 +18,8 @@ var gravity := Vector3i(0, -1, 0)
 @onready var model: MeshInstance3D = $Model
 @onready var spill_light: OmniLight3D = $SpillLight
 @onready var _spill_energy: float = spill_light.light_energy
+var _highlighted := false
+var _light_scale := 1.0 # the game dims all lights while a piece falls out of the level
 
 # Animation state ("" means idle)
 var _anim := ""
@@ -74,7 +76,18 @@ func is_falling() -> bool:
 
 func set_highlighted(on: bool) -> void:
 	model.material_override = active_material if on else idle_material
-	spill_light.light_energy = _spill_energy * (1.0 if on else 0.65)
+	_highlighted = on
+	_update_spill()
+
+
+func set_light_scale(s: float) -> void:
+	_light_scale = s
+	if is_node_ready():
+		_update_spill()
+
+
+func _update_spill() -> void:
+	spill_light.light_energy = _spill_energy * (1.0 if _highlighted else 0.65) * _light_scale
 
 
 func half_size() -> Vector3:

@@ -28,7 +28,6 @@ var frame := Basis.IDENTITY
 # The view shown right now, it follows frame smoothly
 var _shown := Quaternion.IDENTITY
 var _focus := Vector3.ZERO
-var _last_target: Piece
 var _last_gravity := Vector3i.ZERO
 
 # Piece and cells of the last visibility check, and the view the see-through was made for
@@ -39,17 +38,18 @@ var _see_through_frame := Basis()
 func _process(delta: float) -> void:
 	if not is_instance_valid(target):
 		return
-	if target != _last_target or target.gravity != _last_gravity:
-		_last_target = target
-		_last_gravity = target.gravity
-		_fit_gravity(target.gravity)
-	# Once the piece rests in a new place, turn to a view that sees it.
-	# A view the player picked with Q / E is kept, only the see-through is updated.
+	# Once the piece rests in a new place, the view is picked in one go: first turned
+	# for the new gravity, then to a view that sees the piece. So the camera only
+	# ever flies straight to the view it ends up in, never to one view and then on to
+	# another. A view the player picked with Q / E is kept, only the see-through is updated.
 	if not target.is_animating():
-		var moved := target != _checked_target or target.cells != _checked_cells
+		var moved := target != _checked_target or target.cells != _checked_cells \
+				or target.gravity != _last_gravity
 		if moved:
 			_checked_target = target
 			_checked_cells = target.cells.duplicate()
+			_last_gravity = target.gravity
+			_fit_gravity(target.gravity)
 			_fit_visibility()
 		if moved or frame != _see_through_frame:
 			_see_through_frame = frame
@@ -64,7 +64,6 @@ func _process(delta: float) -> void:
 func snap_to_target() -> void:
 	if not is_instance_valid(target):
 		return
-	_last_target = target
 	_last_gravity = target.gravity
 	_fit_gravity(target.gravity)
 	_shown = frame.get_rotation_quaternion()
@@ -76,6 +75,17 @@ func snap_to_target() -> void:
 func shift(by: Vector3) -> void:
 	_focus += by
 	global_position += by
+
+
+# Turns the view by r around pivot right away, without animation (used by respawn, which turns the
+# piece by the same r), so on screen nothing turns
+func turn_at_once(r: Basis, pivot: Vector3) -> void:
+	_focus = pivot + r * (_focus - pivot)
+	frame = _snapped(r * frame)
+	_shown = (r.get_rotation_quaternion() * _shown).normalized()
+	# Right now, not in the next _process: the piece has already turned, and a frame
+	# drawn in between would show it turned on screen for a moment
+	global_transform = _transform_at(_focus, _shown)
 
 
 # Turns the view 90 degrees around the piece, dir is 1 or -1
