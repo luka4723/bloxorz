@@ -61,9 +61,11 @@ const MOVE_KEYS := {
 # Grid direction of every arrow key. Taken from the screen, then turned together with
 # the piece whenever a move puts it on another surface (over an edge, onto a wall), so
 # the same key keeps going the same way and the opposite key brings it back. It is
-# taken from the screen again once the camera has moved to a new view and stopped.
+# taken from the screen again once the camera has moved to a new view and stopped,
+# or when a key of the other pair is pressed (up/down vs left/right).
 var key_dirs := {}
 var key_piece: Piece
+var key_pair := ""
 var key_serial := -1
 
 var world: World
@@ -315,8 +317,13 @@ func set_gravity(p: Piece, new_g: Vector3i) -> void:
 
 # Grid direction for an arrow key, see key_dirs
 func key_dir(action: String) -> Vector3i:
-	var stale := key_dirs.is_empty() or key_piece != active \
+	# Only the key pair that took the piece onto a new surface keeps its turned meaning.
+	# Turning around a corner of three surfaces does not add up to no turn at all, so
+	# without this the keys would drift away from the screen with the camera standing still.
+	var pair := "lr" if action == "move_left" or action == "move_right" else "fb"
+	var stale := key_dirs.is_empty() or key_piece != active or pair != key_pair \
 			or (cam.view_serial != key_serial and cam.is_settled())
+	key_pair = pair
 	for k in key_dirs:
 		if Vector3(key_dirs[k]).dot(Vector3(active.gravity)) != 0.0:
 			stale = true # the gravity changed some other way, e.g. respawn
