@@ -6,5 +6,5 @@
 resource_name = "MockupOutline"
 render_priority = 127
 shader = ExtResource("1_outline")
-shader_parameter/outline_width = 3.0
-shader_parameter/outline_color = Color(0.15294118, 0.19215687, 0.41960785, 1)
+shader_parameter/outline_width = 5.0
+shader_parameter/outline_color = Color(0.14117647, 0.14901961, 0.36078431, 1)

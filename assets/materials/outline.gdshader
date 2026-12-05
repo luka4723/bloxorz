@@ -2,8 +2,8 @@ shader_type spatial;
 render_mode unshaded, fog_disabled, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled;
 
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
-uniform vec4 outline_color : source_color = vec4(0.15294118, 0.19215687, 0.41960785, 1.0);
-uniform float outline_width : hint_range(0.0, 12.0, 0.25) = 3.0;
+uniform vec4 outline_color : source_color = vec4(0.14117647, 0.14901961, 0.36078431, 1.0);
+uniform float outline_width : hint_range(0.0, 12.0, 0.25) = 5.0;
 float foreground_mask(vec2 uv) {
 	// Forward+ clears reversed-Z depth to zero wherever there is no foreground.
 	return textureLod(depth_texture, uv, 0.0).r > 0.0 ? 1.0 : 0.0;
