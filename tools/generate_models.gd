@@ -203,7 +203,7 @@ func build_models() -> void:
 		pad(node)
 		var kind: String = key.trim_suffix("_pad") if key.ends_with("_pad") else key.right(1)
 		marker(node, kind, 0.1)
-	for key in ["start_block", "goal_block"]:
+	for key in ["start_block"]:
 		var node := model_node(key, "Unit block with a marker on the positive-Y face.")
 		box(node, "Block", Vector3.ONE, Vector3.ZERO)
 		marker(node, key.trim_suffix("_block"), 0.5)
@@ -422,7 +422,7 @@ func build_showcase() -> void:
 		showcase.add_child(instance)
 		instance.owner = showcase
 		instance.position = Vector3((index % 6 - 2.5) * 2.8, 0, (index / 6 - 1.5) * 3.2)
-		if key in ["player", "player_half", "solid_block", "moving_block", "lift_base", "start_block", "goal_block", "lift_pillar"]:
+		if key in ["player", "player_half", "solid_block", "moving_block", "lift_base", "start_block", "lift_pillar"]:
 			instance.position.y = bounds(models[key]).size.y * 0.5
 		if key.begins_with("button_"):
 			var support := load(OUTPUT + "floor_pad.glb") as PackedScene

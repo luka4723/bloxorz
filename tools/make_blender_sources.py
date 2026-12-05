@@ -4,6 +4,7 @@ Initial construction only: first run Godot's generate_models.gd with --bootstrap
 then run this script with -- --bootstrap. This overwrites the native sources.
 """
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -198,7 +199,14 @@ def updated_spec(key, previous):
         maximum.x - minimum.x, maximum.z - minimum.z, maximum.y - minimum.y
     ]
     spec["parts"] = [obj.name for obj in bpy.context.scene.objects if obj.type == "MESH"]
-    if key != "path_end":
+    if key in {"start_pad", "goal_pad"}:
+        pad = bpy.context.scene.objects.get("Pad")
+        spec["support_y"] = (
+            max((pad.matrix_world @ Vector(corner)).z for corner in pad.bound_box)
+            if pad is not None
+            else MANIFEST["models"]["floor_pad"]["maximum_xyz"][1]
+        )
+    if key not in {"path_end", "start_block", "start_pad", "goal_pad"}:
         if minimum.x < -0.50001 or maximum.x > 0.50001:
             raise ValueError(f"{key}: model extends outside its grid cell on X")
         if minimum.y < -0.50001 or maximum.y > 0.50001:
@@ -206,8 +214,9 @@ def updated_spec(key, previous):
     return spec
 
 
-def export_sources():
-    for key, previous in MANIFEST["models"].items():
+def export_sources(keys=None):
+    for key in MANIFEST["models"] if keys is None else keys:
+        previous = MANIFEST["models"][key]
         bpy.ops.wm.open_mainfile(filepath=str(SOURCES / f"{key}.blend"))
         prepare_export()
         spec = updated_spec(key, previous)
@@ -247,10 +256,15 @@ def make_collection():
 
 
 if __name__ == "__main__":
-    if "--bootstrap" in sys.argv:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bootstrap", action="store_true")
+    parser.add_argument("--refresh-overview", action="store_true")
+    parser.add_argument("--models", nargs="+", choices=list(MANIFEST["models"]))
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    if args.bootstrap:
         make_sources()
     else:
-        export_sources()
-        if "--refresh-overview" in sys.argv:
+        export_sources(args.models)
+        if args.refresh_overview:
             make_collection()
     print("All Blender sources validated and exported successfully.")

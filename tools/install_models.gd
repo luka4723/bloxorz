@@ -18,7 +18,6 @@ const ITEMS := {
 	11: "split_target_a",
 	12: "split_target_b",
 	13: "start_block",
-	14: "goal_block",
 	15: "moving_block",
 	16: "moving_pad",
 	17: "path_end",
@@ -27,6 +26,7 @@ const ITEMS := {
 
 var failed := false
 var meshes: Dictionary = {}
+var selected_models := PackedStringArray()
 
 
 func _initialize() -> void:
@@ -44,7 +44,23 @@ func run() -> void:
 		fail("Invalid model manifest")
 		quit(1)
 		return
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--models="):
+			selected_models = argument.trim_prefix("--models=").split(",")
+	for key in selected_models:
+		if not manifest["models"].has(key):
+			fail("Unknown model selected for installation: " + key)
+	if failed:
+		quit(1)
+		return
 	for key: String in manifest["models"]:
+		if not selected_models.is_empty() and not selected_models.has(key):
+			var existing := load(BAKED_PATH + key + ".res") as Mesh
+			if existing == null:
+				fail("Missing existing baked mesh: " + key)
+			else:
+				meshes[key] = existing
+			continue
 		var document := GLTFDocument.new()
 		var state := GLTFState.new()
 		result = document.append_from_file(MODEL_PATH + key + ".glb", state)
@@ -73,6 +89,8 @@ func run() -> void:
 		return
 	if "--migrate-fragile" in OS.get_cmdline_user_args():
 		migrate_levels()
+	if "--migrate-goals" in OS.get_cmdline_user_args():
+		migrate_goals()
 	if failed:
 		quit(1)
 		return
@@ -81,42 +99,53 @@ func run() -> void:
 		fail("Cannot load existing MeshLibrary")
 		quit(1)
 		return
-	if library.get_item_list().has(5):
-		library.remove_item(5)
-	var catalog := Node3D.new()
-	catalog.name = "TileLibrary"
+	for obsolete_id in [5, 14]:
+		if library.get_item_list().has(obsolete_id):
+			library.remove_item(obsolete_id)
+	var catalog := (load("res://levels/tiles/tile_library.tscn") as PackedScene).instantiate()
+	var item_names: Array[String] = []
 	for id: int in ITEMS:
 		var key: String = ITEMS[id]
 		var mesh: Mesh = meshes[key]
 		var offset := 0.0
 		if id in [0, 1, 2, 4, 9, 11, 12, 16]:
-			offset = -0.5 - mesh.get_aabb().end.y
+			offset = -0.5 - float(manifest["models"][key].get("support_y", mesh.get_aabb().end.y))
 		elif id in [6, 7, 8, 10]:
 			offset = -0.5
 		var transform := Transform3D(Basis.IDENTITY, Vector3(0, offset, 0))
 		library.set_item_mesh(id, mesh)
 		library.set_item_mesh_transform(id, transform)
-		var node := MeshInstance3D.new()
-		node.name = library.get_item_name(id)
+		var item_name := library.get_item_name(id)
+		item_names.append(item_name)
+		var node := catalog.get_node_or_null(NodePath(item_name)) as MeshInstance3D
+		if node == null:
+			node = MeshInstance3D.new()
+			node.name = item_name
+			catalog.add_child(node)
+			node.owner = catalog
 		node.mesh = mesh
 		node.transform = transform
-		catalog.add_child(node)
-		node.owner = catalog
-		if "--previews" in OS.get_cmdline_user_args():
+		if "--previews" in OS.get_cmdline_user_args() and (selected_models.is_empty() or selected_models.has(key)):
 			library.set_item_preview(id, await make_preview(mesh))
+	for child in catalog.get_children():
+		if not item_names.has(child.name):
+			child.free()
 	save_resource(library, LIBRARY_PATH)
 	result = ResourceSaver.set_uid(LIBRARY_PATH, ResourceUID.text_to_id("uid://cbg4mpb0pnmg7"))
 	if result != OK:
 		fail("Cannot preserve MeshLibrary UID")
 	save_scene(catalog, "res://levels/tiles/tile_library.tscn")
 	catalog.free()
-	save_mesh_scene("Tile", meshes["floor_pad"], "res://levels/tiles/tile.tscn")
-	save_mesh_scene("Block", meshes["solid_block"], "res://levels/tiles/block.tscn")
-	var player_mesh: Mesh = meshes["player"]
-	var idle := player_mesh.surface_get_material(0).duplicate() as StandardMaterial3D
-	idle.resource_name = "InactivePlayer"
-	idle.albedo_color = idle.albedo_color.darkened(0.35)
-	save_resource(idle, BAKED_PATH + "player_idle.tres")
+	if selected_models.is_empty() or selected_models.has("floor_pad"):
+		save_mesh_scene("Tile", meshes["floor_pad"], "res://levels/tiles/tile.tscn")
+	if selected_models.is_empty() or selected_models.has("solid_block"):
+		save_mesh_scene("Block", meshes["solid_block"], "res://levels/tiles/block.tscn")
+	if selected_models.is_empty() or selected_models.has("player"):
+		var player_mesh: Mesh = meshes["player"]
+		var idle := player_mesh.surface_get_material(0).duplicate() as StandardMaterial3D
+		idle.resource_name = "InactivePlayer"
+		idle.albedo_color = idle.albedo_color.darkened(0.35)
+		save_resource(idle, BAKED_PATH + "player_idle.tres")
 	print("Installed %d models and %d stable GridMap IDs" % [meshes.size(), ITEMS.size()])
 	quit(1 if failed else 0)
 
@@ -213,6 +242,26 @@ func migrate_levels() -> void:
 					# World treats the upper face as special regardless of painted cube rotation.
 					grid.set_cell_item(cell, item, 0)
 					changed = true
+		if changed and not failed:
+			save_scene(level, path)
+		level.free()
+
+
+func migrate_goals() -> void:
+	for path in ["res://levels/level_01.tscn", "res://levels/level_02.tscn"]:
+		var level := (load(path) as PackedScene).instantiate()
+		var changed := false
+		for grid: GridMap in level.find_children("*", "GridMap"):
+			for cell in grid.get_used_cells():
+				if grid.get_cell_item(cell) != Tiles.GOAL_CUBE:
+					continue
+				var replacement := cell + Vector3i.UP
+				if grid.get_cell_item(replacement) != GridMap.INVALID_CELL_ITEM:
+					fail("Goal arch would overwrite %s at %s" % [grid.name, replacement])
+					continue
+				grid.set_cell_item(cell, GridMap.INVALID_CELL_ITEM)
+				grid.set_cell_item(replacement, Tiles.GOAL)
+				changed = true
 		if changed and not failed:
 			save_scene(level, path)
 		level.free()

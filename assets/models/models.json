@@ -169,51 +169,28 @@
 				0.6000000238418579
 			]
 		},
-		"goal_block": {
-			"description": "Unit block with a marker on the positive-Y face.",
-			"file": "goal_block.glb",
-			"maximum_xyz": [
-				0.5,
-				0.5180000066757202,
-				0.5
-			],
-			"minimum_xyz": [
-				-0.5,
-				-0.5,
-				-0.5
-			],
-			"parts": [
-				"Block",
-				"GoalRing"
-			],
-			"size_xyz": [
-				1.0,
-				1.0180000066757202,
-				1.0
-			]
-		},
 		"goal_pad": {
-			"description": "Pad with a low-profile accent marker.",
+			"description": "Open goal arch with intentional overhang; no solid pad beneath the opening.",
 			"file": "goal_pad.glb",
 			"maximum_xyz": [
-				0.5,
-				0.11800000071525574,
-				0.5
+				0.6410101652145386,
+				0.22617201507091522,
+				0.6410101652145386
 			],
 			"minimum_xyz": [
-				-0.5,
-				-0.10000000149011612,
-				-0.5
+				-0.6410101652145386,
+				0.09587298333644867,
+				-0.6410101652145386
 			],
 			"parts": [
-				"Pad",
-				"GoalRing"
+				"Block.001"
 			],
 			"size_xyz": [
-				1.0,
-				0.21800000220537186,
-				1.0
-			]
+				1.2820203304290771,
+				0.13029903173446655,
+				1.2820203304290771
+			],
+			"support_y": 0.10000000149011612
 		},
 		"lift_base": {
 			"description": "Exact unit block, centered on its grid cell.",
@@ -442,49 +419,48 @@
 			"description": "Unit block with a marker on the positive-Y face.",
 			"file": "start_block.glb",
 			"maximum_xyz": [
-				0.5,
-				0.5060000419616699,
-				0.5
+				0.6410101652145386,
+				0.6297563314437866,
+				0.6410101652145386
 			],
 			"minimum_xyz": [
+				-0.6410101652145386,
 				-0.5,
-				-0.5,
-				-0.5
+				-0.6410101652145386
 			],
 			"parts": [
 				"Block",
-				"StartBar0",
-				"StartBar2"
+				"Block.001"
 			],
 			"size_xyz": [
-				1.0,
-				1.00600004196167,
-				1.0
+				1.2820203304290771,
+				1.1297563314437866,
+				1.2820203304290771
 			]
 		},
 		"start_pad": {
 			"description": "Pad with a low-profile accent marker.",
 			"file": "start_pad.glb",
 			"maximum_xyz": [
-				0.5,
-				0.10599999874830246,
-				0.5
+				0.6410101652145386,
+				0.22617201507091522,
+				0.6410101652145386
 			],
 			"minimum_xyz": [
-				-0.5,
+				-0.6410101652145386,
 				-0.10000000149011612,
-				-0.5
+				-0.6410101652145386
 			],
 			"parts": [
 				"Pad",
-				"StartBar0",
-				"StartBar2"
+				"Block.001"
 			],
 			"size_xyz": [
-				1.0,
-				0.20600000023841858,
-				1.0
-			]
+				1.2820203304290771,
+				0.32617201656103134,
+				1.2820203304290771
+			],
+			"support_y": 0.10000000149011612
 		}
 	},
 	"origins": "Centered solids, pads and player. Buttons start at their mounting plane, face +Y.",
