@@ -6,6 +6,10 @@
 [ext_resource type="Script" uid="uid://dt1htti3lmoam" path="res://scripts/hud.gd" id="4_o6xl0"]
 [ext_resource type="PackedScene" path="res://levels/level_02.tscn" id="5_lvl02"]
 [ext_resource type="PackedScene" path="res://scenes/lighting.tscn" id="6_lighting"]
+[ext_resource type="Material" path="res://assets/materials/outline.tres" id="7_outline"]
+
+[sub_resource type="QuadMesh" id="QuadMesh_outline"]
+size = Vector2(2, 2)
 
 [node name="Main" type="Node3D" unique_id=1771224444]
 script = ExtResource("1_jyhfs")
@@ -19,6 +23,14 @@ fov = 60.0
 size = 11.0
 far = 48.0
 script = ExtResource("3_tefeu")
+
+[node name="Outline" type="MeshInstance3D" parent="Camera"]
+position = Vector3(0, 0, -1)
+cast_shadow = 0
+gi_mode = 0
+ignore_occlusion_culling = true
+mesh = SubResource("QuadMesh_outline")
+material_override = ExtResource("7_outline")
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=572679305]
 script = ExtResource("4_o6xl0")
