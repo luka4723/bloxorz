@@ -18,6 +18,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 AnimatedBackground="*res://scenes/animated_background.tscn"
+SaveGame="*uid://ciyekqxxdum1o"
 
 [display]
 

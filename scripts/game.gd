@@ -437,6 +437,7 @@ func refresh_world() -> void:
 
 func win() -> void:
 	game_over = true
+	SaveGame.complete_level(level_index)
 	won.emit()
 	get_tree().create_timer(1.2).timeout.connect(next_level)
 
