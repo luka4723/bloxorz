@@ -357,45 +357,48 @@ func _compute_bridge_sources() -> void:
 func _set_bridge_instant(b: Dictionary, shown: bool, style: String) -> void:
 	var node: MeshInstance3D = b["node"]
 	if style == "fold":
-		# Folded bridges are always visible, closed ones lie on the land next to them
-		b["angle"] = 0.0 if shown else PI
+		# Folded bridges are always visible, closed ones are hidden under the land next to them
+		b["fold"] = 0.0 if shown else 1.0
 		node.visible = true
-		node.transform = _fold_transform(b, b["angle"])
+		node.transform = _fold_transform(b, b["fold"])
 		return
 	node.visible = shown
 	node.transform = b["home"]
 
 
-# The plate rotated by angle around the edge it shares with its source (the land or the
-# bridge plate it comes out of). 0 is the plate in place, PI lies upside down on the source.
-# The plate's walkable surface is on the side away from its normal, the hinge is on that
-# surface, so the plate swings up over the edge instead of through the land.
-func _fold_transform(b: Dictionary, angle: float) -> Transform3D:
+# How far under the land plates a closed bridge plate lies
+const FOLD_DEPTH := 0.25
+
+# The plate at fold progress p. 0 is the plate in place, 1 lies under the land it comes
+# out of. The first half of the way it sinks below the land plane, the second half it slides
+# back under the land, so opening is: slide out under the gap, then rise into place.
+# Every plate slides back as far as its order, so a longer bridge is stacked under the land.
+func _fold_transform(b: Dictionary, p: float) -> Transform3D:
 	var n := Vector3(b["normal"])
 	var s := Vector3(b["source"])
-	var hinge := Vector3(b["cell"]) + n * 0.5 + s * 0.5
-	var axis := s.cross(n).normalized()
-	var rot := Transform3D(Basis(axis, angle), hinge) * Transform3D(Basis.IDENTITY, -hinge)
-	return rot * (b["home"] as Transform3D)
+	var sink := smoothstep(0.0, 1.0, clampf(p * 2.0, 0.0, 1.0))
+	var slide := smoothstep(0.0, 1.0, clampf(p * 2.0 - 1.0, 0.0, 1.0))
+	var offset := n * FOLD_DEPTH * sink + s * (int(b["order"]) + 1) * slide
+	return Transform3D(Basis.IDENTITY, offset) * (b["home"] as Transform3D)
 
 
-# Flips the plate open (onto its place in the gap) or closed (back onto the land).
-# Starts from the current angle, so pressing the switch again mid-flip turns it around.
+# Opens the plate (slide out under the gap, then rise into place) or closes it (sink, then
+# slide back under the land). All plates move at once, so the halves of a bridge meet in the
+# middle and rise together. Starts from the current progress, so pressing the switch again
+# mid-move turns it around.
 func _animate_fold_bridge(b: Dictionary, shown: bool) -> void:
 	var node: MeshInstance3D = b["node"]
-	var from: float = b.get("angle", 0.0 if not shown else PI)
-	var to := 0.0 if shown else PI
-	# Plates further from land start a little later, so a longer bridge unfolds in order
-	var delay := 0.12 * int(b["order"]) if shown else 0.0
+	var from: float = b.get("fold", 1.0 if shown else 0.0)
+	var to := 0.0 if shown else 1.0
 
 	_kill_bridge_tween(b)
 	node.visible = true
 	var tw := create_tween()
 	b["tween"] = tw
-	var set_angle := func(a: float) -> void:
-		b["angle"] = a
-		node.transform = _fold_transform(b, a)
-	tw.tween_method(set_angle, from, to, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT).set_delay(delay)
+	var set_fold := func(p: float) -> void:
+		b["fold"] = p
+		node.transform = _fold_transform(b, p)
+	tw.tween_method(set_fold, from, to, 0.9 * absf(to - from))
 
 
 func _kill_bridge_tween(b: Dictionary) -> void:
