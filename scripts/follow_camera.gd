@@ -22,29 +22,55 @@ var target: Piece
 # always animates the short way (3 -> 4 is one step, not three back)
 var yaw := 0
 var height := 0
-var _yaw_t := 0.0
-var _height_t := 0.0
+var _yaw := _Glide.new()
+var _height := _Glide.new()
 var _focus := Vector3.ZERO
+
+
+# Moves a shown value to its goal in one smooth motion (slow start, slow stop), however
+# far it is. A new goal on the way starts a new motion from where the value is.
+class _Glide:
+	var shown := 0.0
+	var _from := 0.0
+	var _goal := 0.0
+	var _p := 1.0
+
+	func update(goal: float, delta: float, step_time: float) -> float:
+		if goal != _goal:
+			_from = shown
+			_goal = goal
+			_p = 0.0
+		# A 90 degree turn takes step_time, a 180 degree one half again as long
+		var dur := step_time * (0.5 + 0.5 * absf(_goal - _from))
+		_p = minf(_p + delta / maxf(dur, 0.001), 1.0)
+		shown = lerpf(_from, _goal, _p * _p * (3.0 - 2.0 * _p))
+		return shown
+
+	func snap(v: float) -> void:
+		shown = v
+		_from = v
+		_goal = v
+		_p = 1.0
 
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(target):
 		return
-	_yaw_t = move_toward(_yaw_t, float(yaw), delta / switch_time)
-	_height_t = move_toward(_height_t, float(height), delta / switch_time)
+	var y := _yaw.update(float(yaw), delta, switch_time)
+	var h := _height.update(float(height), delta, switch_time)
 	var k := 1.0 - exp(-smoothing * delta)
 	_focus = _focus.lerp(target.global_position, k)
-	global_transform = _transform_at(_focus, _eased(_yaw_t, yaw), _eased(_height_t, height))
+	global_transform = _transform_at(_focus, y, h)
 
 
 # Jumps straight to the target, used when the level starts
 func snap_to_target() -> void:
 	if not is_instance_valid(target):
 		return
-	_yaw_t = float(yaw)
-	_height_t = float(height)
+	_yaw.snap(float(yaw))
+	_height.snap(float(height))
 	_focus = target.global_position
-	global_transform = _transform_at(_focus, _yaw_t, _height_t)
+	global_transform = _transform_at(_focus, float(yaw), float(height))
 
 
 # Moves the camera together with its target without any visible jump (used by respawn)
@@ -122,10 +148,3 @@ func _transform_at(focus: Vector3, y: float, h: float) -> Transform3D:
 	var pos := focus + _offset_at(y, h)
 	return Transform3D(Basis.looking_at(focus - pos, Vector3.UP), pos)
 
-
-# Smooth start and stop for each step of a flight. t moves toward goal in a straight
-# line, the easing is applied inside the current whole step (yaw can be several steps away)
-func _eased(t: float, goal: int) -> float:
-	var base := floorf(t) if float(goal) >= t else ceilf(t)
-	var f := absf(t - base)
-	return base + f * f * (3.0 - 2.0 * f) * signf(t - base)
