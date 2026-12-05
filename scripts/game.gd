@@ -58,15 +58,6 @@ var game_over := false
 const MOVE_KEYS := {
 	"move_forward": Vector2(0, 1), "move_back": Vector2(0, -1),
 	"move_right": Vector2(1, 0), "move_left": Vector2(-1, 0)}
-# Grid direction of every arrow key. Taken from the screen, then turned together with
-# the piece whenever a move puts it on another surface (over an edge, onto a wall), so
-# the same key keeps going the same way and the opposite key brings it back. It is
-# taken from the screen again once the camera has moved to a new view and stopped,
-# or when a key of the other pair is pressed (up/down vs left/right).
-var key_dirs := {}
-var key_piece: Piece
-var key_pair := ""
-var key_serial := -1
 
 var world: World
 @onready var cam: FollowCamera = $Camera
@@ -299,40 +290,17 @@ func _tipped_hits(t0: Transform3D, pivot: Vector3, axis: Vector3, angle: float, 
 	return false
 
 
-# Changes the piece's gravity. A 90 degree change turns the arrow key directions with
-# it (when they belong to this piece), anything else makes them come from the screen again.
 func set_gravity(p: Piece, new_g: Vector3i) -> void:
-	if new_g == p.gravity:
-		return
-	if p == key_piece and not key_dirs.is_empty():
-		var ax := Vector3(-p.gravity).cross(Vector3(-new_g))
-		if ax.length() > 0.1:
-			var r := Basis(ax.normalized(), PI / 2)
-			for k in key_dirs:
-				key_dirs[k] = Vector3i((r * Vector3(key_dirs[k])).round())
-		else:
-			key_dirs = {}
 	p.gravity = new_g
 
 
-# Grid direction for an arrow key, see key_dirs
+# Grid direction for an arrow key: the one that looks most like the arrow on screen,
+# in the view the camera shows (or is flying to). It depends only on where the piece
+# is and on the view, never on earlier moves, so from one place every key does its
+# own move. Over some edges this means the way back is the arrow that points back on
+# screen, not always the opposite of the key that was pressed.
 func key_dir(action: String) -> Vector3i:
-	# Only the key pair that took the piece onto a new surface keeps its turned meaning.
-	# Turning around a corner of three surfaces does not add up to no turn at all, so
-	# without this the keys would drift away from the screen with the camera standing still.
-	var pair := "lr" if action == "move_left" or action == "move_right" else "fb"
-	var stale := key_dirs.is_empty() or key_piece != active or pair != key_pair \
-			or (cam.view_serial != key_serial and cam.is_settled())
-	key_pair = pair
-	for k in key_dirs:
-		if Vector3(key_dirs[k]).dot(Vector3(active.gravity)) != 0.0:
-			stale = true # the gravity changed some other way, e.g. respawn
-	if stale:
-		key_piece = active
-		key_serial = cam.view_serial
-		for k in MOVE_KEYS:
-			key_dirs[k] = cam.grid_dir(MOVE_KEYS[k], active.gravity)
-	return key_dirs[action]
+	return cam.grid_dir(MOVE_KEYS[action], active.gravity)
 
 
 func start_roll(p: Piece, pivot: Vector3, axis: Vector3, angle: float, new_cells: Array[Vector3i], new_g: Vector3i, then_fall: bool) -> void:
@@ -525,7 +493,6 @@ func respawn(p: Piece) -> void:
 
 	p.cells = cells
 	p.gravity = world.start_gravity
-	key_dirs = {} # a new start, the arrow keys follow the screen again
 	set_active(p)
 
 	var target := GridMath.cells_center(cells)
