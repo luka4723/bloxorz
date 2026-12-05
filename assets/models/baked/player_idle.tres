@@ -1,6 +1,15 @@
 [gd_resource type="StandardMaterial3D" format=3]
 
+[ext_resource type="Texture2D" path="res://assets/materials/satin_normal.tres" id="1_d025v"]
+
 [resource]
 resource_name = "InactivePlayer"
 albedo_color = Color(0.60411763, 0.061176468, 0.31862745, 1)
-roughness = 0.88
+metallic_specular = 0.7
+roughness = 0.5
+normal_enabled = true
+normal_scale = 0.5
+normal_texture = ExtResource("1_d025v")
+uv1_scale = Vector3(0.06, 0.06, 0.06)
+uv1_triplanar = true
+uv1_world_triplanar = true

@@ -3,6 +3,7 @@ extends SceneTree
 const MODEL_PATH := "res://assets/models/"
 const BAKED_PATH := MODEL_PATH + "baked/"
 const LIBRARY_PATH := "res://levels/tiles.tres"
+const SURFACE_FINISH := preload("res://assets/materials/satin_finish.tres")
 const ITEMS := {
 	0: "floor_pad",
 	1: "goal_pad",
@@ -134,10 +135,27 @@ func append_meshes(node: Node, parent_transform: Transform3D, combined: ArrayMes
 			var builder := SurfaceTool.new()
 			builder.begin(Mesh.PRIMITIVE_TRIANGLES)
 			builder.append_from(node.mesh, surface, transform)
-			builder.set_material(node.get_active_material(surface))
+			builder.set_material(with_surface_finish(node.get_active_material(surface)))
 			builder.commit(combined, 0)
 	for child in node.get_children():
 		append_meshes(child, transform, combined)
+
+
+func with_surface_finish(source: Material) -> Material:
+	if not source is StandardMaterial3D:
+		fail("Expected a StandardMaterial3D for the model surface finish")
+		return source
+	var material := source.duplicate() as StandardMaterial3D
+	material.roughness = SURFACE_FINISH.roughness
+	material.metallic_specular = SURFACE_FINISH.metallic_specular
+	# World-space normals keep the broad sheen continuous across GridMap cells.
+	material.normal_enabled = SURFACE_FINISH.normal_enabled
+	material.normal_texture = SURFACE_FINISH.normal_texture
+	material.normal_scale = SURFACE_FINISH.normal_scale
+	material.uv1_triplanar = SURFACE_FINISH.uv1_triplanar
+	material.uv1_world_triplanar = SURFACE_FINISH.uv1_world_triplanar
+	material.uv1_scale = SURFACE_FINISH.uv1_scale
+	return material
 
 
 func save_resource(resource: Resource, path: String) -> void:

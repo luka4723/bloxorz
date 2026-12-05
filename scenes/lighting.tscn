@@ -10,8 +10,8 @@ environment = ExtResource("1_environment")
 [node name="Sun" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-50, -150, 0)
 light_color = Color(1, 0.972549, 0.8901961, 1)
-light_energy = 0.9
-light_specular = 0.0
+light_energy = 0.8
+light_specular = 0.5
 light_angular_distance = 0.0
 shadow_enabled = true
 shadow_bias = 0.03
