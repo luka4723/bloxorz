@@ -19,3 +19,11 @@ shadow_normal_bias = 2.0
 shadow_blur = 0.5
 directional_shadow_mode = 0
 directional_shadow_max_distance = 32.0
+
+[node name="BlueFill" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-12, 30, 0)
+light_color = Color(0.5529412, 0.6666667, 1, 1)
+light_energy = 0.35
+light_specular = 0.3
+light_angular_distance = 0.0
+sky_mode = 1
