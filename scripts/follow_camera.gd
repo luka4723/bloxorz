@@ -28,6 +28,7 @@ var frame := Basis.IDENTITY
 # The view shown right now, it follows frame smoothly
 var _shown := Quaternion.IDENTITY
 var _focus := Vector3.ZERO
+var _transition_offset := Vector3.ZERO
 var _last_gravity := Vector3i.ZERO
 
 # Piece and cells of the last visibility check, and the view the see-through was made for
@@ -56,7 +57,21 @@ func _process(delta: float) -> void:
 			_update_see_through()
 	_shown = _shown.slerp(frame.get_rotation_quaternion(), 1.0 - exp(-turn_speed * delta))
 	var k := 1.0 - exp(-smoothing * delta)
-	_focus = _focus.lerp(target.global_position, k)
+	if target.is_transitioning():
+		_transition_offset *= 1.0 - k
+		_focus = target.global_position + _transition_offset
+	else:
+		_focus = _focus.lerp(target.global_position, k)
+	global_transform = _transform_at(_focus, _shown)
+
+
+func follow_transition() -> void:
+	if is_instance_valid(target):
+		_transition_offset = _focus - target.global_position
+
+
+func finish_transition() -> void:
+	_focus = target.global_position + _transition_offset
 	global_transform = _transform_at(_focus, _shown)
 
 

@@ -9,6 +9,8 @@ extends Node3D
 
 # Part of a bump or squash spent moving into the wall, the rest is coming back
 const BUMP_HIT := 0.35
+const TRANSITION_SHARPNESS := 12.0
+const LAND_SHARPNESS := 6.0 # softer than TRANSITION_SHARPNESS, so the drop onto the spawn is visible longer
 const FULL_MESH := preload("res://assets/models/baked/player.res")
 const HALF_MESH := preload("res://assets/models/baked/player_half.res")
 
@@ -25,6 +27,7 @@ var _light_scale := 1.0 # the game dims all lights while a piece falls out of th
 var _anim := ""
 var _t := 0.0
 var _dur := 0.0
+var _delay := 0.0
 var _from: Transform3D
 var _pivot := Vector3.ZERO
 var _axis := Vector3.UP
@@ -33,12 +36,6 @@ var _to_pos := Vector3.ZERO
 var _on_done: Callable
 
 # Void fall and the drop back onto the spawn point
-var _speed := 0.0
-var _accel := 0.0
-var _max_speed := 0.0
-var _dir := Vector3.DOWN
-var _land_target := Vector3.ZERO
-var _land_total := 0.0
 var _from_rot := Quaternion.IDENTITY
 var _to_rot := Quaternion.IDENTITY
 var _grow := false # a small cube grows into the full block during the drop
@@ -72,6 +69,10 @@ func is_animating() -> bool:
 
 func is_falling() -> bool:
 	return _anim == "fall" or _anim == "void" or _anim == "land"
+
+
+func is_transitioning() -> bool:
+	return _anim == "void" or _anim == "land"
 
 
 func set_highlighted(on: bool) -> void:
@@ -130,26 +131,19 @@ func play_squash(anchor: Vector3, dir: Vector3, amount: float, duration: float) 
 	_angle = amount
 
 
-# Keeps falling in direction dir, speeding up to max_speed, then calls on_done
-func play_void(dir: Vector3, accel: float, max_speed: float, duration: float, on_done: Callable) -> void:
+# Moves the old level out of view before the teleport.
+func play_void(dir: Vector3, distance: float, duration: float, on_done: Callable) -> void:
 	_start("void", duration, on_done)
-	_dir = dir
-	_accel = accel
-	_max_speed = max_speed
-	_speed = 0.0
+	_to_pos = global_position + dir * distance
 
 
-# Continues the void fall with the same speed until reaching target, turning toward end_basis
-# on the way. With grow a small cube stretches into the full block while it falls.
+# Eases onto the spawn point. With grow a small cube stretches into the full block.
 # Call right after moving the piece above the target.
-func play_land(target: Vector3, end_basis: Basis, on_done: Callable, grow := false) -> void:
-	var speed := _speed
-	_start("land", 0.0, on_done)
-	_speed = speed
+func play_land(target: Vector3, end_basis: Basis, duration: float, on_done: Callable, grow := false, delay := 0.0) -> void:
+	_start("land", duration, on_done)
+	_delay = delay
 	_grow = grow
-	_dir = (target - global_position).normalized()
-	_land_target = target
-	_land_total = global_position.distance_to(target)
+	_to_pos = target
 	_from_rot = global_transform.basis.get_rotation_quaternion()
 	_to_rot = end_basis.get_rotation_quaternion()
 
@@ -171,6 +165,7 @@ func _start(kind: String, duration: float, on_done: Callable) -> void:
 	_anim = kind
 	_t = 0.0
 	_dur = duration
+	_delay = 0.0
 	_from = global_transform
 	_on_done = on_done
 
@@ -179,31 +174,22 @@ func _process(delta: float) -> void:
 	match _anim:
 		"":
 			return
-		"void":
-			_speed = minf(_speed + _accel * delta, _max_speed)
-			global_position += _dir * _speed * delta
-			_t += delta
-			if _t >= _dur:
-				_done()
+	if _delay > 0.0:
+		var wait := minf(delta, _delay)
+		_delay -= wait
+		delta -= wait
+		if delta <= 0.0:
 			return
-		"land":
-			_speed = minf(_speed + _accel * delta, _max_speed)
-			var step := _speed * delta
-			var remaining := (_land_target - global_position).dot(_dir)
-			if step >= remaining:
-				global_transform = Transform3D(Basis(_to_rot), _land_target)
-				if _grow:
-					_set_model_height(1.96)
-				_done()
-			else:
-				var w := clampf(1.0 - (remaining - step) / _land_total, 0.0, 1.0)
-				global_transform = Transform3D(Basis(_from_rot.slerp(_to_rot, w)), global_position + _dir * step)
-				if _grow:
-					_set_model_height(lerpf(0.96, 1.96, w))
-			return
-
 	_t = minf(_t + delta / _dur, 1.0)
 	match _anim:
+		"void", "land":
+			# The void fall speeds up like gravity, so it starts moving right away
+			var w := _t * _t if _anim == "void" else transition_weight(_t, Tween.EASE_OUT, LAND_SHARPNESS)
+			global_position = _from.origin.lerp(_to_pos, w)
+			if _anim == "land":
+				global_basis = Basis(_from_rot.slerp(_to_rot, w))
+				if _grow:
+					_set_model_height(lerpf(0.96, 1.96, w))
 		"roll":
 			var e := _t * _t * (3.0 - 2.0 * _t) # ease in out
 			global_transform = _from.translated(-_pivot).rotated(_axis, _angle * e).translated(_pivot)
@@ -228,6 +214,12 @@ func _process(delta: float) -> void:
 		elif _anim == "bump" or _anim == "squash":
 			global_transform = _from
 		_done()
+
+
+static func transition_weight(progress: float, easing: Tween.EaseType, sharpness := TRANSITION_SHARPNESS) -> float:
+	var t := 1.0 - progress if easing == Tween.EASE_OUT else progress
+	var weight := (pow(2.0, sharpness * t) - 1.0) / (pow(2.0, sharpness) - 1.0)
+	return 1.0 - weight if easing == Tween.EASE_OUT else weight
 
 
 func _done() -> void:
