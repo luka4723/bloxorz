@@ -10,6 +10,7 @@ extends Node3D
 # Part of a bump or squash spent moving into the wall, the rest is coming back
 const BUMP_HIT := 0.35
 const TRANSITION_SHARPNESS := 12.0
+const LAND_SHARPNESS := 6.0 # softer than TRANSITION_SHARPNESS, so the drop onto the spawn is visible longer
 const FULL_MESH := preload("res://assets/models/baked/player.res")
 const HALF_MESH := preload("res://assets/models/baked/player_half.res")
 
@@ -182,8 +183,8 @@ func _process(delta: float) -> void:
 	_t = minf(_t + delta / _dur, 1.0)
 	match _anim:
 		"void", "land":
-			var easing := Tween.EASE_IN if _anim == "void" else Tween.EASE_OUT
-			var w := transition_weight(_t, easing)
+			# The void fall speeds up like gravity, so it starts moving right away
+			var w := _t * _t if _anim == "void" else transition_weight(_t, Tween.EASE_OUT, LAND_SHARPNESS)
 			global_position = _from.origin.lerp(_to_pos, w)
 			if _anim == "land":
 				global_basis = Basis(_from_rot.slerp(_to_rot, w))
@@ -215,9 +216,9 @@ func _process(delta: float) -> void:
 		_done()
 
 
-static func transition_weight(progress: float, easing: Tween.EaseType) -> float:
+static func transition_weight(progress: float, easing: Tween.EaseType, sharpness := TRANSITION_SHARPNESS) -> float:
 	var t := 1.0 - progress if easing == Tween.EASE_OUT else progress
-	var weight := (pow(2.0, TRANSITION_SHARPNESS * t) - 1.0) / (pow(2.0, TRANSITION_SHARPNESS) - 1.0)
+	var weight := (pow(2.0, sharpness * t) - 1.0) / (pow(2.0, sharpness) - 1.0)
 	return 1.0 - weight if easing == Tween.EASE_OUT else weight
 
 

@@ -37,10 +37,11 @@ const SQUASH_AMOUNT := 0.15         # when there is no room to lean, the piece s
 const SWEEP_STEP := PI / 36         # rolls are checked for collisions every 5 degrees along the way
 
 # Falling into the void and back onto the spawn point
-const VOID_FALL_TIME := 0.95
-const VOID_CLEARANCE_MARGIN := 1.4 # keep the last rendered frame clear before teleporting
-const RESPAWN_DELAY := 0.18
-const RESPAWN_TIME := 0.75
+const VOID_FALL_TIME := 0.7
+const VOID_CLEARANCE_MARGIN := 1.15 # keep the last rendered frame clear before teleporting
+const RESPAWN_DELAY := 0.0 # pause in the dark before the block drops in, 0 for none
+const RESPAWN_TIME := 0.9
+const VOID_LIGHT_SHARPNESS := 4.0 # the lights dim along with the fall instead of only at its end
 const RESPAWN_HEIGHT := 40.0 # minimum clearance, extended for tall or wide levels
 
 # Moving platforms and lifts (see World movers)
@@ -365,7 +366,7 @@ func start_fall(p: Piece) -> void:
 		var clearance := _transition_clearance(p.global_position, Vector3(p.gravity), cam.global_basis)
 		p.play_void(Vector3(p.gravity), clearance * VOID_CLEARANCE_MARGIN, VOID_FALL_TIME, to_spawn)
 		cam.follow_transition()
-		fade_lights(0.0, VOID_FALL_TIME, Tween.EASE_IN)
+		fade_lights(0.0, VOID_FALL_TIME, Tween.EASE_IN, 0.0, VOID_LIGHT_SHARPNESS)
 		return
 
 	var done := func() -> void:
@@ -560,7 +561,7 @@ func respawn(p: Piece) -> void:
 			start_fall(p)
 	p.play_land(target, end_basis, RESPAWN_TIME, landed, grow, RESPAWN_DELAY)
 	cam.follow_transition()
-	fade_lights(1.0, RESPAWN_TIME, Tween.EASE_OUT, RESPAWN_DELAY)
+	fade_lights(1.0, RESPAWN_TIME, Tween.EASE_OUT, RESPAWN_DELAY, Piece.LAND_SHARPNESS)
 
 
 func _transition_clearance(origin: Vector3, direction: Vector3, view: Basis) -> float:
@@ -991,7 +992,7 @@ func update_hud() -> void:
 # ---------------------------------------------------------------- light
 
 # Dims or brightens the lights to level `to` over `time` seconds
-func fade_lights(to: float, time: float, easing := Tween.EASE_OUT, delay := 0.0) -> void:
+func fade_lights(to: float, time: float, easing := Tween.EASE_OUT, delay := 0.0, sharpness := Piece.TRANSITION_SHARPNESS) -> void:
 	if _light_tween != null:
 		_light_tween.kill()
 	_light_tween = create_tween()
@@ -999,7 +1000,7 @@ func fade_lights(to: float, time: float, easing := Tween.EASE_OUT, delay := 0.0)
 		_light_tween.tween_interval(delay)
 	var from := light_level
 	_light_tween.tween_method(func(progress: float) -> void:
-		light_level = lerpf(from, to, Piece.transition_weight(progress, easing))
+		light_level = lerpf(from, to, Piece.transition_weight(progress, easing, sharpness))
 	, 0.0, 1.0, time)
 
 
