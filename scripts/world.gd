@@ -19,6 +19,9 @@ extends Node3D
 # Switch meshes are only symbols, a normal plate is drawn under them with these
 @export var base_plate_mesh: Mesh
 @export var base_plate_material: Material
+# How many 90 degree turns (like pressing Q) the camera makes at the level start,
+# for levels where the default view looks at the start from behind a wall
+@export_range(-1, 2) var start_view_turns := 0
 
 # face key -> { "item": int, "grid": GridMap, "cell": Vector3i }
 var faces := {}

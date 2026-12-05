@@ -81,6 +81,9 @@ func snap_to_target() -> void:
 		return
 	_last_gravity = target.gravity
 	_fit_gravity(target.gravity)
+	# The level can start from another side, as if Q was pressed that many times
+	if world != null and world.start_view_turns != 0:
+		frame = _snapped(Basis(frame.y, PI / 2 * world.start_view_turns) * frame)
 	_shown = frame.get_rotation_quaternion()
 	_focus = target.global_position
 	global_transform = _transform_at(_focus, _shown)
