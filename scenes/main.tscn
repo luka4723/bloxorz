@@ -22,6 +22,7 @@ levels = Array[PackedScene]([ExtResource("2_tbgi4"), ExtResource("5_lvl02"), Ext
 [node name="Lighting" parent="." unique_id=157284918 instance=ExtResource("6_lighting")]
 
 [node name="Camera" type="Camera3D" parent="." unique_id=1982603494]
+process_priority = 1
 projection = 1
 fov = 60.0
 size = 14.0

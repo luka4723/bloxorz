@@ -1,8 +1,8 @@
 [gd_scene format=3 uid="uid://3kh66gep07pw"]
 
 [ext_resource type="Script" uid="uid://skcl4eefks7o" path="res://scripts/piece.gd" id="1_gebih"]
-[ext_resource type="Mesh" path="res://assets/models/baked/player.res" id="2_model"]
-[ext_resource type="Material" path="res://assets/models/baked/player_idle.tres" id="3_idle"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/player.res" id="2_model"]
+[ext_resource type="Material" uid="uid://dcfwne4t80x7x" path="res://assets/models/baked/player_idle.tres" id="3_idle"]
 
 [node name="Piece" type="Node3D" unique_id=1119748993]
 script = ExtResource("1_gebih")
@@ -12,7 +12,7 @@ idle_material = ExtResource("3_idle")
 layers = 2
 mesh = ExtResource("2_model")
 
-[node name="SpillLight" type="OmniLight3D" parent="."]
+[node name="SpillLight" type="OmniLight3D" parent="." unique_id=1906864711]
 light_color = Color(1, 0.09411765, 0.49019608, 1)
 light_energy = 0.6
 light_specular = 0.0

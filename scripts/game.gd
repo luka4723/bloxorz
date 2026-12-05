@@ -37,10 +37,11 @@ const SQUASH_AMOUNT := 0.15         # when there is no room to lean, the piece s
 const SWEEP_STEP := PI / 36         # rolls are checked for collisions every 5 degrees along the way
 
 # Falling into the void and back onto the spawn point
-const VOID_FALL_TIME := 1.2   # how long a piece falls into the void before it is moved above the spawn
-const VOID_ACCEL := 30.0      # fall acceleration in the void, cells per second squared
-const VOID_MAX_SPEED := 25.0  # terminal speed, the fall keeps this speed through the respawn
-const RESPAWN_HEIGHT := 40.0  # the block reappears this many cells above the spawn point, keep it beyond the fog in main.tscn
+const VOID_FALL_TIME := 0.95
+const VOID_CLEARANCE_MARGIN := 1.4 # keep the last rendered frame clear before teleporting
+const RESPAWN_DELAY := 0.18
+const RESPAWN_TIME := 0.75
+const RESPAWN_HEIGHT := 40.0 # minimum clearance, extended for tall or wide levels
 
 # Moving platforms and lifts (see World movers)
 const MOVER_STEP_TIME := 0.45 # time to move one cell
@@ -361,8 +362,10 @@ func start_fall(p: Piece) -> void:
 			# Skipped if another piece already triggered a respawn and removed this one
 			if pieces.has(p):
 				respawn(p)
-		p.play_void(Vector3(p.gravity), VOID_ACCEL, VOID_MAX_SPEED, VOID_FALL_TIME, to_spawn)
-		fade_lights(0.0, VOID_FALL_TIME)
+		var clearance := _transition_clearance(p.global_position, Vector3(p.gravity), cam.global_basis)
+		p.play_void(Vector3(p.gravity), clearance * VOID_CLEARANCE_MARGIN, VOID_FALL_TIME, to_spawn)
+		cam.follow_transition()
+		fade_lights(0.0, VOID_FALL_TIME, Tween.EASE_IN)
 		return
 
 	var done := func() -> void:
@@ -460,6 +463,12 @@ func win() -> void:
 # The level keeps its state (bridges and switches stay as they are), only broken
 # fragile tiles come back, so the level can never become unwinnable.
 func respawn(p: Piece) -> void:
+	# Finish the outgoing camera motion before moving both ends of the teleport.
+	if cam.target == p:
+		cam.finish_transition()
+	if _light_tween != null:
+		_light_tween.kill()
+	light_level = 0.0
 	log_action("pad")
 	for o in pieces.duplicate():
 		if o != p:
@@ -533,20 +542,46 @@ func respawn(p: Piece) -> void:
 	set_active(p)
 
 	var target := GridMath.cells_center(cells)
-	var top := target - g_new * RESPAWN_HEIGHT
+	# Measure the incoming view after the gravity rotation, not the outgoing one.
+	var height := _transition_clearance(target, -g_new, r * cam.global_basis)
+	var top := target - g_new * height
 	p.global_transform = Transform3D(b, top)
 	cam.shift(top - old_pos)
 	cam.turn_at_once(r, top)
 
 	# Lying half on something and half over nothing, it tips over or falls on as usual
 	var landed := func() -> void:
+		if _light_tween != null:
+			_light_tween.kill()
+		light_level = 1.0
 		if world.supported(p.cells, p.gravity):
 			on_landed(p)
 		else:
 			start_fall(p)
-	# Back to full light just as it lands: the drop keeps the speed of the fall
-	fade_lights(1.0, RESPAWN_HEIGHT / VOID_MAX_SPEED)
-	p.play_land(target, end_basis, landed, grow)
+	p.play_land(target, end_basis, RESPAWN_TIME, landed, grow, RESPAWN_DELAY)
+	cam.follow_transition()
+	fade_lights(1.0, RESPAWN_TIME, Tween.EASE_OUT, RESPAWN_DELAY)
+
+
+func _transition_clearance(origin: Vector3, direction: Vector3, view: Basis) -> float:
+	var viewport_size := cam.get_viewport().get_visible_rect().size
+	var half_width := cam.project_position(Vector2.ZERO, 0.0).distance_to(
+		cam.project_position(Vector2(viewport_size.x, 0.0), 0.0)) * 0.5
+	var half_height := cam.project_position(Vector2.ZERO, 0.0).distance_to(
+		cam.project_position(Vector2(0.0, viewport_size.y), 0.0)) * 0.5
+	var axis := view.y
+	var half_extent := half_height
+	if absf(direction.dot(view.x)) / half_width > absf(direction.dot(view.y)) / half_height:
+		axis = view.x
+		half_extent = half_width
+	var travel := direction.dot(axis)
+	var distance := RESPAWN_HEIGHT
+	for face: Dictionary in world.faces.values():
+		var height := (Vector3(face["cell"]) - origin).dot(axis)
+		# Include tile thickness, outlines and camera settling beyond the screen edge.
+		var edge := height + signf(travel) * (half_extent + 3.0)
+		distance = maxf(distance, edge / travel)
+	return distance
 
 
 # R key and winning reload the scene, which resets everything including bridges
@@ -956,11 +991,16 @@ func update_hud() -> void:
 # ---------------------------------------------------------------- light
 
 # Dims or brightens the lights to level `to` over `time` seconds
-func fade_lights(to: float, time: float) -> void:
+func fade_lights(to: float, time: float, easing := Tween.EASE_OUT, delay := 0.0) -> void:
 	if _light_tween != null:
 		_light_tween.kill()
 	_light_tween = create_tween()
-	_light_tween.tween_property(self, "light_level", to, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if delay > 0.0:
+		_light_tween.tween_interval(delay)
+	var from := light_level
+	_light_tween.tween_method(func(progress: float) -> void:
+		light_level = lerpf(from, to, Piece.transition_weight(progress, easing))
+	, 0.0, 1.0, time)
 
 
 func _set_light_level(v: float) -> void:
