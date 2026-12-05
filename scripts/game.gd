@@ -72,8 +72,6 @@ func _ready() -> void:
 	world = levels[level_index].instantiate() as World
 	world.name = "Level"
 	add_child(world)
-	cam.world = world
-	cam.pieces = pieces # the same array, so the camera always sees the current pieces
 	if pending_restore.is_empty():
 		set_active(add_piece(world.start_cells, world.start_gravity))
 	else:
