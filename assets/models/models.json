@@ -1,0 +1,525 @@
+{
+	"axes": "glTF/Godot: Y up; Blender glTF import converts to Z up",
+	"bridge_motion": "Slider closed center (0,-0.13,0); extended center (1,0.04,0). Its top then equals pad top Y=0.1.",
+	"button_mount": "Origin Y=-0.5 puts button socket on the logical pad support plane.",
+	"materials": {
+		"Accent": "#ed187d",
+		"AccentShadow": "#85264f",
+		"Background": "#34468e",
+		"Mechanism": "#59677a",
+		"Tile": "#e6ebbd",
+		"Underside": "#96ac99"
+	},
+	"models": {
+		"bridge": {
+			"description": "Closed bridge module. Animate Slider +1 along local X, then +0.17 in Y to align its top with the pad.",
+			"file": "bridge.glb",
+			"maximum_xyz": [
+				0.5,
+				0.0999999940395355,
+				0.5
+			],
+			"minimum_xyz": [
+				-0.5,
+				-0.189999997615814,
+				-0.5
+			],
+			"parts": [
+				"Pad",
+				"Slider"
+			],
+			"size_xyz": [
+				1.0,
+				0.28999999165535,
+				1.0
+			]
+		},
+		"button_heavy": {
+			"description": "Upright-only switch with a raised cross on its circular socket.",
+			"file": "button_heavy.glb",
+			"maximum_xyz": [
+				0.349999994039536,
+				0.180000007152557,
+				0.349999994039536
+			],
+			"minimum_xyz": [
+				-0.349999994039536,
+				0.0,
+				-0.349999994039536
+			],
+			"parts": [
+				"Socket",
+				"Bezel",
+				"PressCap",
+				"Cross"
+			],
+			"size_xyz": [
+				0.699999988079071,
+				0.180000007152557,
+				0.699999988079071
+			]
+		},
+		"button_round": {
+			"description": "Normal switch. Origin is its mounting plane, positive Y is outward.",
+			"file": "button_round.glb",
+			"maximum_xyz": [
+				0.349999994039536,
+				0.119999997317791,
+				0.349999994039536
+			],
+			"minimum_xyz": [
+				-0.349999994039536,
+				0.0,
+				-0.349999994039536
+			],
+			"parts": [
+				"Socket",
+				"Bezel",
+				"PressCap"
+			],
+			"size_xyz": [
+				0.699999988079071,
+				0.119999997317791,
+				0.699999988079071
+			]
+		},
+		"button_signal": {
+			"description": "Hold switch; raised diamond distinguishes it from the other buttons.",
+			"file": "button_signal.glb",
+			"maximum_xyz": [
+				0.349999994039536,
+				0.144999995827675,
+				0.349999994039536
+			],
+			"minimum_xyz": [
+				-0.349999994039536,
+				0.0,
+				-0.349999994039536
+			],
+			"parts": [
+				"Socket",
+				"Bezel",
+				"Diamond"
+			],
+			"size_xyz": [
+				0.699999988079071,
+				0.144999995827675,
+				0.699999988079071
+			]
+		},
+		"button_split": {
+			"description": "Recessed split/teleport switch; circular ring reads from floor or wall.",
+			"file": "button_split.glb",
+			"maximum_xyz": [
+				0.349999994039536,
+				0.155000001192093,
+				0.349999994039536
+			],
+			"minimum_xyz": [
+				-0.349999994039536,
+				0.0,
+				-0.349999994039536
+			],
+			"parts": [
+				"Socket",
+				"Bezel",
+				"Recess",
+				"PressRing",
+				"SplitGlyph0",
+				"SplitGlyph2"
+			],
+			"size_xyz": [
+				0.699999988079071,
+				0.155000001192093,
+				0.699999988079071
+			]
+		},
+		"floor_pad": {
+			"description": "Continuous 1-cell pad; cream front, muted green underside.",
+			"file": "floor_pad.glb",
+			"maximum_xyz": [
+				0.5,
+				0.100000001490116,
+				0.5
+			],
+			"minimum_xyz": [
+				-0.5,
+				-0.100000001490116,
+				-0.5
+			],
+			"parts": [
+				"Pad"
+			],
+			"size_xyz": [
+				1.0,
+				0.200000002980232,
+				1.0
+			]
+		},
+		"fragile_block": {
+			"description": "Exact unit block, centered on its grid cell.",
+			"file": "fragile_block.glb",
+			"maximum_xyz": [
+				0.5,
+				0.50600004196167,
+				0.5
+			],
+			"minimum_xyz": [
+				-0.5,
+				-0.5,
+				-0.5
+			],
+			"parts": [
+				"Block",
+				"FragileMark"
+			],
+			"size_xyz": [
+				1.0,
+				1.00600004196167,
+				1.0
+			]
+		},
+		"fragile_pad": {
+			"description": "0.9-cell footprint and half-thickness; gaps indicate low weight capacity.",
+			"file": "fragile_pad.glb",
+			"maximum_xyz": [
+				0.449999988079071,
+				0.0500000007450581,
+				0.449999988079071
+			],
+			"minimum_xyz": [
+				-0.449999988079071,
+				-0.0500000007450581,
+				-0.449999988079071
+			],
+			"parts": [
+				"Pad"
+			],
+			"size_xyz": [
+				0.899999976158142,
+				0.100000001490116,
+				0.899999976158142
+			]
+		},
+		"goal_block": {
+			"description": "Unit block with a marker on the positive-Y face.",
+			"file": "goal_block.glb",
+			"maximum_xyz": [
+				0.5,
+				0.51800000667572,
+				0.5
+			],
+			"minimum_xyz": [
+				-0.5,
+				-0.5,
+				-0.5
+			],
+			"parts": [
+				"Block",
+				"GoalRing"
+			],
+			"size_xyz": [
+				1.0,
+				1.01800000667572,
+				1.0
+			]
+		},
+		"goal_pad": {
+			"description": "Pad with a low-profile accent marker.",
+			"file": "goal_pad.glb",
+			"maximum_xyz": [
+				0.5,
+				0.117999993264675,
+				0.5
+			],
+			"minimum_xyz": [
+				-0.5,
+				-0.100000001490116,
+				-0.5
+			],
+			"parts": [
+				"Pad",
+				"GoalRing"
+			],
+			"size_xyz": [
+				1.0,
+				0.217999994754791,
+				1.0
+			]
+		},
+		"lift_base": {
+			"description": "Exact unit block, centered on its grid cell.",
+			"file": "lift_base.glb",
+			"maximum_xyz": [
+				0.5,
+				0.5,
+				0.5
+			],
+			"minimum_xyz": [
+				-0.5,
+				-0.5,
+				-0.5
+			],
+			"parts": [
+				"Block"
+			],
+			"size_xyz": [
+				1.0,
+				1.0,
+				1.0
+			]
+		},
+		"lift_pillar": {
+			"description": "Unit-height shaft. Scale along local Y; centered origin.",
+			"file": "lift_pillar.glb",
+			"maximum_xyz": [
+				0.25,
+				0.5,
+				0.25
+			],
+			"minimum_xyz": [
+				-0.25,
+				-0.5,
+				-0.25
+			],
+			"parts": [
+				"Shaft"
+			],
+			"size_xyz": [
+				0.5,
+				1.0,
+				0.5
+			]
+		},
+		"moving_block": {
+			"description": "Exact unit block, centered on its grid cell.",
+			"file": "moving_block.glb",
+			"maximum_xyz": [
+				0.5,
+				0.5,
+				0.5
+			],
+			"minimum_xyz": [
+				-0.5,
+				-0.5,
+				-0.5
+			],
+			"parts": [
+				"Block"
+			],
+			"size_xyz": [
+				1.0,
+				1.0,
+				1.0
+			]
+		},
+		"moving_pad": {
+			"description": "Same footprint and mounting as the static pad.",
+			"file": "moving_pad.glb",
+			"maximum_xyz": [
+				0.5,
+				0.100000001490116,
+				0.5
+			],
+			"minimum_xyz": [
+				-0.5,
+				-0.100000001490116,
+				-0.5
+			],
+			"parts": [
+				"Pad"
+			],
+			"size_xyz": [
+				1.0,
+				0.200000002980232,
+				1.0
+			]
+		},
+		"path_end": {
+			"description": "Editor-only path marker, not intended for gameplay rendering.",
+			"file": "path_end.glb",
+			"maximum_xyz": [
+				0.116991363465786,
+				0.11999998241663,
+				0.116991348564625
+			],
+			"minimum_xyz": [
+				-0.116991348564625,
+				-0.119999997317791,
+				-0.116991348564625
+			],
+			"parts": [
+				"Marker"
+			],
+			"size_xyz": [
+				0.233982712030411,
+				0.239999979734421,
+				0.23398269712925
+			]
+		},
+		"player": {
+			"description": "Centered accent-colored player; dimensions preserve gameplay clearance.",
+			"file": "player.glb",
+			"maximum_xyz": [
+				0.479999989271164,
+				0.980000019073486,
+				0.479999989271164
+			],
+			"minimum_xyz": [
+				-0.479999989271164,
+				-0.980000019073486,
+				-0.479999989271164
+			],
+			"parts": [
+				"Body"
+			],
+			"size_xyz": [
+				0.959999978542328,
+				1.96000003814697,
+				0.959999978542328
+			]
+		},
+		"player_half": {
+			"description": "Centered accent-colored player; dimensions preserve gameplay clearance.",
+			"file": "player_half.glb",
+			"maximum_xyz": [
+				0.479999989271164,
+				0.479999989271164,
+				0.479999989271164
+			],
+			"minimum_xyz": [
+				-0.479999989271164,
+				-0.479999989271164,
+				-0.479999989271164
+			],
+			"parts": [
+				"Body"
+			],
+			"size_xyz": [
+				0.959999978542328,
+				0.959999978542328,
+				0.959999978542328
+			]
+		},
+		"solid_block": {
+			"description": "Exact unit block, centered on its grid cell.",
+			"file": "solid_block.glb",
+			"maximum_xyz": [
+				0.5,
+				0.5,
+				0.5
+			],
+			"minimum_xyz": [
+				-0.5,
+				-0.5,
+				-0.5
+			],
+			"parts": [
+				"Block"
+			],
+			"size_xyz": [
+				1.0,
+				1.0,
+				1.0
+			]
+		},
+		"split_target_a": {
+			"description": "Pad with a low-profile accent marker.",
+			"file": "split_target_a.glb",
+			"maximum_xyz": [
+				0.5,
+				0.108000002801418,
+				0.5
+			],
+			"minimum_xyz": [
+				-0.5,
+				-0.100000001490116,
+				-0.5
+			],
+			"parts": [
+				"Pad",
+				"Destination0"
+			],
+			"size_xyz": [
+				1.0,
+				0.208000004291534,
+				1.0
+			]
+		},
+		"split_target_b": {
+			"description": "Pad with a low-profile accent marker.",
+			"file": "split_target_b.glb",
+			"maximum_xyz": [
+				0.5,
+				0.108000002801418,
+				0.5
+			],
+			"minimum_xyz": [
+				-0.5,
+				-0.100000001490116,
+				-0.5
+			],
+			"parts": [
+				"Pad",
+				"Destination0",
+				"Destination1"
+			],
+			"size_xyz": [
+				1.0,
+				0.208000004291534,
+				1.0
+			]
+		},
+		"start_block": {
+			"description": "Unit block with a marker on the positive-Y face.",
+			"file": "start_block.glb",
+			"maximum_xyz": [
+				0.5,
+				0.50600004196167,
+				0.5
+			],
+			"minimum_xyz": [
+				-0.5,
+				-0.5,
+				-0.5
+			],
+			"parts": [
+				"Block",
+				"StartBar0",
+				"StartBar2"
+			],
+			"size_xyz": [
+				1.0,
+				1.00600004196167,
+				1.0
+			]
+		},
+		"start_pad": {
+			"description": "Pad with a low-profile accent marker.",
+			"file": "start_pad.glb",
+			"maximum_xyz": [
+				0.5,
+				0.105999998748302,
+				0.5
+			],
+			"minimum_xyz": [
+				-0.5,
+				-0.100000001490116,
+				-0.5
+			],
+			"parts": [
+				"Pad",
+				"StartBar0",
+				"StartBar2"
+			],
+			"size_xyz": [
+				1.0,
+				0.206000000238419,
+				1.0
+			]
+		}
+	},
+	"origins": "Centered solids, pads and player. Buttons start at their mounting plane, face +Y.",
+	"pad_mount": "floor_pad center Y=-0.6 gives top Y=-0.5. fragile_pad center Y=-0.55 gives the same top Y=-0.5.",
+	"units": "meters; 1 unit = 1 gameplay grid cell"
+}

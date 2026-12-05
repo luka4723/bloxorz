@@ -1,0 +1,306 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/floor_pad.glb" id="1_lae2g"]
+[ext_resource type="PackedScene" path="res://assets/models/fragile_pad.glb" id="2_tls5i"]
+[ext_resource type="PackedScene" path="res://assets/models/solid_block.glb" id="3_a8oat"]
+[ext_resource type="PackedScene" path="res://assets/models/fragile_block.glb" id="4_k5eyp"]
+[ext_resource type="PackedScene" path="res://assets/models/moving_block.glb" id="5_xrpy2"]
+[ext_resource type="PackedScene" path="res://assets/models/lift_base.glb" id="6_8cxcg"]
+[ext_resource type="PackedScene" path="res://assets/models/moving_pad.glb" id="7_y6gfh"]
+[ext_resource type="PackedScene" path="res://assets/models/start_pad.glb" id="8_fqvpy"]
+[ext_resource type="PackedScene" path="res://assets/models/goal_pad.glb" id="9_275sw"]
+[ext_resource type="PackedScene" path="res://assets/models/split_target_a.glb" id="10_4m8vo"]
+[ext_resource type="PackedScene" path="res://assets/models/split_target_b.glb" id="11_4ihej"]
+[ext_resource type="PackedScene" path="res://assets/models/start_block.glb" id="12_rhby6"]
+[ext_resource type="PackedScene" path="res://assets/models/goal_block.glb" id="13_g1y1d"]
+[ext_resource type="PackedScene" path="res://assets/models/player.glb" id="14_c7t5q"]
+[ext_resource type="PackedScene" path="res://assets/models/player_half.glb" id="15_ne4x3"]
+[ext_resource type="PackedScene" path="res://assets/models/button_round.glb" id="16_dmhwf"]
+[ext_resource type="PackedScene" path="res://assets/models/button_heavy.glb" id="17_7l5fo"]
+[ext_resource type="PackedScene" path="res://assets/models/button_split.glb" id="18_v4uss"]
+[ext_resource type="PackedScene" path="res://assets/models/button_signal.glb" id="19_sbj2e"]
+[ext_resource type="PackedScene" path="res://assets/models/bridge.glb" id="20_ck8x8"]
+[ext_resource type="PackedScene" path="res://assets/models/lift_pillar.glb" id="21_6kdo2"]
+[ext_resource type="PackedScene" path="res://assets/models/path_end.glb" id="22_uctm3"]
+
+[sub_resource type="Environment" id="Environment_fvosh"]
+background_mode = 1
+background_color = Color(0.20392157, 0.27450982, 0.5568628, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.7176471, 0.78431374, 0.8901961, 1)
+ambient_light_energy = 0.45
+tonemap_mode = 2
+ssao_enabled = true
+ssao_radius = 0.5
+ssao_intensity = 1.3
+
+[node name="ModelShowcase" type="Node3D" unique_id=2115163342]
+
+[node name="Environment" type="WorldEnvironment" parent="." unique_id=928840755]
+environment = SubResource("Environment_fvosh")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1064981591]
+transform = Transform3D(0.8480481, 0.3938068, -0.35458517, 0, 0.66913056, 0.74314487, 0.52991927, -0.63022256, 0.5674549, 0, 0, 0)
+light_color = Color(1, 0.95686275, 0.8352941, 1)
+light_energy = 1.3
+shadow_enabled = true
+
+[node name="Camera" type="Camera3D" parent="." unique_id=692461073]
+transform = Transform3D(0.8574929, -0.29104275, 0.42426404, 0, 0.82462114, 0.56568545, -0.51449573, -0.48507127, 0.70710677, 12, 16, 20)
+projection = 1
+current = true
+size = 16.0
+
+[node name="FloorPad" type="Node3D" parent="." unique_id=2011498425 instance=ExtResource("1_lae2g")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0, -4.8)
+
+[node name="FloorPadLabel" type="Label3D" parent="." unique_id=594201243]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, -0.25, -4)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "floor pad"
+outline_size = 6
+
+[node name="FragilePad" type="Node3D" parent="." unique_id=835984392 instance=ExtResource("2_tls5i")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.2, 0, -4.8)
+
+[node name="FragilePadLabel" type="Label3D" parent="." unique_id=1465358013]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.2, -0.25, -4)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "fragile pad"
+outline_size = 6
+
+[node name="SolidBlock" type="Node3D" parent="." unique_id=611797412 instance=ExtResource("3_a8oat")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4, 0.5, -4.8)
+
+[node name="SolidBlockLabel" type="Label3D" parent="." unique_id=1049635177]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4, -0.25, -4)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "solid block"
+outline_size = 6
+
+[node name="FragileBlock" type="Node3D" parent="." unique_id=1758171938 instance=ExtResource("4_k5eyp")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, 0.503, -4.8)
+
+[node name="FragileBlockLabel" type="Label3D" parent="." unique_id=1264398803]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, -0.25, -4)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "fragile block"
+outline_size = 6
+
+[node name="MovingBlock" type="Node3D" parent="." unique_id=2037851593 instance=ExtResource("5_xrpy2")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.2, 0.5, -4.8)
+
+[node name="MovingBlockLabel" type="Label3D" parent="." unique_id=885848043]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.2, -0.25, -4)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "moving block"
+outline_size = 6
+
+[node name="LiftBase" type="Node3D" parent="." unique_id=1862383667 instance=ExtResource("6_8cxcg")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.5, -4.8)
+
+[node name="LiftBaseLabel" type="Label3D" parent="." unique_id=1538352039]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, -0.25, -4)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "lift base"
+outline_size = 6
+
+[node name="MovingPad" type="Node3D" parent="." unique_id=2096515672 instance=ExtResource("7_y6gfh")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0, -1.6)
+
+[node name="MovingPadLabel" type="Label3D" parent="." unique_id=1379617902]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, -0.25, -0.8)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "moving pad"
+outline_size = 6
+
+[node name="StartPad" type="Node3D" parent="." unique_id=1119067412 instance=ExtResource("8_fqvpy")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.2, 0, -1.6)
+
+[node name="StartPadLabel" type="Label3D" parent="." unique_id=250469788]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.2, -0.25, -0.8)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "start pad"
+outline_size = 6
+
+[node name="GoalPad" type="Node3D" parent="." unique_id=969729439 instance=ExtResource("9_275sw")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4, 0, -1.6)
+
+[node name="GoalPadLabel" type="Label3D" parent="." unique_id=191492248]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4, -0.25, -0.8)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "goal pad"
+outline_size = 6
+
+[node name="SplitTargetA" type="Node3D" parent="." unique_id=1230511258 instance=ExtResource("10_4m8vo")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, 0, -1.6)
+
+[node name="SplitTargetALabel" type="Label3D" parent="." unique_id=570746802]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, -0.25, -0.8)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "split target a"
+outline_size = 6
+
+[node name="SplitTargetB" type="Node3D" parent="." unique_id=1704960443 instance=ExtResource("11_4ihej")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.2, 0, -1.6)
+
+[node name="SplitTargetBLabel" type="Label3D" parent="." unique_id=2008688629]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.2, -0.25, -0.8)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "split target b"
+outline_size = 6
+
+[node name="StartBlock" type="Node3D" parent="." unique_id=974241322 instance=ExtResource("12_rhby6")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.503, -1.6)
+
+[node name="StartBlockLabel" type="Label3D" parent="." unique_id=879835056]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, -0.25, -0.8)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "start block"
+outline_size = 6
+
+[node name="GoalBlock" type="Node3D" parent="." unique_id=1172014166 instance=ExtResource("13_g1y1d")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0.509, 1.6)
+
+[node name="GoalBlockLabel" type="Label3D" parent="." unique_id=1855006604]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, -0.25, 2.4)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "goal block"
+outline_size = 6
+
+[node name="Player" type="Node3D" parent="." unique_id=1523832482 instance=ExtResource("14_c7t5q")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.2, 0.98, 1.6)
+
+[node name="PlayerLabel" type="Label3D" parent="." unique_id=92692505]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.2, -0.25, 2.4)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "player"
+outline_size = 6
+
+[node name="PlayerHalf" type="Node3D" parent="." unique_id=1393812408 instance=ExtResource("15_ne4x3")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4, 0.48, 1.6)
+
+[node name="PlayerHalfLabel" type="Label3D" parent="." unique_id=418223656]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4, -0.25, 2.4)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "player half"
+outline_size = 6
+
+[node name="ButtonRound" type="Node3D" parent="." unique_id=1749402044 instance=ExtResource("16_dmhwf")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, 0, 1.6)
+
+[node name="ButtonRoundSupport" type="Node3D" parent="." unique_id=1153400258 instance=ExtResource("1_lae2g")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, -0.1, 1.6)
+
+[node name="ButtonRoundLabel" type="Label3D" parent="." unique_id=1264897285]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, -0.25, 2.4)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "button round"
+outline_size = 6
+
+[node name="ButtonHeavy" type="Node3D" parent="." unique_id=569798001 instance=ExtResource("17_7l5fo")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.2, 0, 1.6)
+
+[node name="ButtonHeavySupport" type="Node3D" parent="." unique_id=2128544958 instance=ExtResource("1_lae2g")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.2, -0.1, 1.6)
+
+[node name="ButtonHeavyLabel" type="Label3D" parent="." unique_id=1141785455]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.2, -0.25, 2.4)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "button heavy"
+outline_size = 6
+
+[node name="ButtonSplit" type="Node3D" parent="." unique_id=1646160746 instance=ExtResource("18_v4uss")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 1.6)
+
+[node name="ButtonSplitSupport" type="Node3D" parent="." unique_id=1565200393 instance=ExtResource("1_lae2g")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, -0.1, 1.6)
+
+[node name="ButtonSplitLabel" type="Label3D" parent="." unique_id=1579523498]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, -0.25, 2.4)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "button split"
+outline_size = 6
+
+[node name="ButtonSignal" type="Node3D" parent="." unique_id=754987442 instance=ExtResource("19_sbj2e")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0, 4.8)
+
+[node name="ButtonSignalSupport" type="Node3D" parent="." unique_id=145619949 instance=ExtResource("1_lae2g")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, -0.1, 4.8)
+
+[node name="ButtonSignalLabel" type="Label3D" parent="." unique_id=902733304]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, -0.25, 5.6000004)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "button signal"
+outline_size = 6
+
+[node name="Bridge" type="Node3D" parent="." unique_id=132120697 instance=ExtResource("20_ck8x8")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.2, 0, 4.8)
+
+[node name="BridgeLabel" type="Label3D" parent="." unique_id=1408345303]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.2, -0.25, 5.6000004)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "bridge"
+outline_size = 6
+
+[node name="LiftPillar" type="Node3D" parent="." unique_id=1552403613 instance=ExtResource("21_6kdo2")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4, 0.5, 4.8)
+
+[node name="LiftPillarLabel" type="Label3D" parent="." unique_id=1023189563]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4, -0.25, 5.6000004)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "lift pillar"
+outline_size = 6
+
+[node name="PathEnd" type="Node3D" parent="." unique_id=78621612 instance=ExtResource("22_uctm3")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, 0, 4.8)
+
+[node name="PathEndLabel" type="Label3D" parent="." unique_id=1626156282]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, -0.25, 5.6000004)
+billboard = 1
+modulate = Color(0.9372549, 0.9490196, 0.83137256, 1)
+outline_modulate = Color(0.14509805, 0.19215687, 0.3647059, 1)
+text = "path end"
+outline_size = 6
