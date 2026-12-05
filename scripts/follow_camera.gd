@@ -36,6 +36,10 @@ var _focus := Vector3.ZERO
 var _checked_target: Piece
 var _checked_cells: Array[Vector3i] = []
 var _checked_gravity := Vector3i.ZERO
+# A view picked by the player (A / D, W / S) stays until the piece has gone onto
+# another surface: until then the camera does not turn by itself
+var _hold := false
+var _hold_gravity := Vector3i.ZERO
 
 
 # Moves a shown value to its goal in one smooth motion (slow start, slow stop), however
@@ -94,11 +98,16 @@ func snap_to_target() -> void:
 # Looks from above or from below, whichever sees more of the 8 corners of the target
 # (from the same horizontal turn). On a tie the one that sees the face the piece is
 # stuck to wins, if that is a tie too the camera stays. Called once each time the
-# piece comes to rest somewhere new, so W / S still choose until the next move.
+# piece comes to rest somewhere new, not while the player's own view holds (see _hold).
 func _fit_height() -> void:
 	_checked_target = target
 	_checked_cells = target.cells.duplicate()
 	_checked_gravity = target.gravity
+	if _hold:
+		# The surface change that ends the hold is still part of it
+		if target.gravity != _hold_gravity:
+			_hold = false
+		return
 	if world == null:
 		return
 	var corners := _corners()
@@ -162,9 +171,21 @@ func shift(by: Vector3) -> void:
 	global_position += by
 
 
-# step 1 moves the camera to its right around the piece, -1 to its left
+# step 1 moves the camera to its right around the piece, -1 to its left (player)
 func turn(step: int) -> void:
 	yaw += step
+	_hold_view()
+
+
+# 0 above, 1 below (player)
+func set_height(h: int) -> void:
+	height = h
+	_hold_view()
+
+
+func _hold_view() -> void:
+	_hold = true
+	_hold_gravity = target.gravity if is_instance_valid(target) else Vector3i.ZERO
 
 
 # Grid direction along the surface (perpendicular to g) for an arrow key, key_dir uses
@@ -200,6 +221,8 @@ func _grid_dir_at(key_dir: Vector2, g: Vector3i, y: int, h: int) -> Vector3i:
 # way now, the camera turns (as little as it can, the height stays) so that it goes
 # ahead, then holding one key rolls the piece all the way around a wall.
 func turn_to_keep_going(key_dir: Vector2, g: Vector3i, ahead: Vector3i) -> void:
+	if _hold:
+		return # the player picked this view
 	if _grid_dir_at(key_dir, g, yaw, height) == ahead:
 		return
 	for step in [1, -1, 2]:

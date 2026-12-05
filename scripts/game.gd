@@ -585,10 +585,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		cam.turn(1)
 		moved = false
 	elif event.is_action_pressed("camera_above"):
-		cam.height = 0
+		cam.set_height(0)
 		moved = false
 	elif event.is_action_pressed("camera_below"):
-		cam.height = 1
+		cam.set_height(1)
 		moved = false
 	elif event.is_action_pressed("toggle_wall_climb"):
 		allow_wall_climb = not allow_wall_climb
