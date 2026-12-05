@@ -59,8 +59,7 @@ text = "Restart"
 
 [node name="ColorsLabel" type="Label" parent="VBoxContainer" unique_id=642684959]
 layout_mode = 2
-text = "Colour sceme
-"
+text = "Color scheme"
 horizontal_alignment = 1
 
 [node name="HueSlider" type="HSlider" parent="VBoxContainer" unique_id=1697599534]
