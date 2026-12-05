@@ -4,6 +4,10 @@ const MAIN_SCENE := "res://scenes/main.tscn"
 
 @onready var grid: GridContainer = $VBoxContainer/Grid
 @onready var back_button: Button = $VBoxContainer/BackButton
+@onready var reset_button: Button = $VBoxContainer/ResetButton
+
+# The first press of the reset button only asks, the second one deletes the progress
+var _reset_armed := false
 
 
 func _ready() -> void:
@@ -18,13 +22,25 @@ func _ready() -> void:
 		var b := Button.new()
 		b.text = str(i + 1)
 		b.custom_minimum_size = Vector2(80, 80)
+		if not SaveGame.is_unlocked(i):
+			# Locked until the level before it is completed
+			b.disabled = true
+			b.focus_mode = Control.FOCUS_NONE
+		else:
+			b.mouse_entered.connect(b.grab_focus)
+			if SaveGame.is_completed(i):
+				# Completed levels have a magenta number
+				b.add_theme_color_override("font_color", Color("f0287f"))
 		b.pressed.connect(_on_level_pressed.bind(i))
-		b.mouse_entered.connect(b.grab_focus)
 		grid.add_child(b)
 
 	back_button.mouse_entered.connect(back_button.grab_focus)
+	reset_button.mouse_entered.connect(reset_button.grab_focus)
+	# Moving away from the button cancels the question
+	reset_button.focus_exited.connect(_disarm_reset)
 	if count > 0:
-		grid.get_child(0).grab_focus()
+		# Start on the first level not completed yet, so Play continues the game
+		grid.get_child(mini(SaveGame.first_unfinished(count), count - 1)).grab_focus()
 	else:
 		back_button.grab_focus()
 
@@ -39,3 +55,18 @@ func _on_level_pressed(i: int) -> void:
 
 func _on_back_button_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+
+
+func _on_reset_button_pressed() -> void:
+	if not _reset_armed:
+		_reset_armed = true
+		reset_button.text = "Are you sure?"
+		return
+	SaveGame.reset()
+	# Build the buttons again, now with every level but the first locked
+	get_tree().reload_current_scene()
+
+
+func _disarm_reset() -> void:
+	_reset_armed = false
+	reset_button.text = "Obriši napredak"

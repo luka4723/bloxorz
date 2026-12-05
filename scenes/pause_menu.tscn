@@ -47,6 +47,17 @@ custom_minimum_size = Vector2(220, 50)
 layout_mode = 2
 text = "Restart"
 
+[node name="ColorsLabel" type="Label" parent="VBoxContainer" unique_id=642684959]
+layout_mode = 2
+text = "Boje"
+horizontal_alignment = 1
+
+[node name="HueSlider" type="HSlider" parent="VBoxContainer" unique_id=1697599534]
+custom_minimum_size = Vector2(220, 30)
+layout_mode = 2
+max_value = 1.0
+step = 0.01
+
 [node name="MainMenuButton" type="Button" parent="VBoxContainer" unique_id=1978588828]
 custom_minimum_size = Vector2(220, 50)
 layout_mode = 2
@@ -54,4 +65,5 @@ text = "Main Menu"
 
 [connection signal="pressed" from="VBoxContainer/ResumeButton" to="." method="_on_resume_button_pressed"]
 [connection signal="pressed" from="VBoxContainer/RestartButton" to="." method="_on_restart_button_pressed"]
+[connection signal="value_changed" from="VBoxContainer/HueSlider" to="." method="_on_hue_slider_value_changed"]
 [connection signal="pressed" from="VBoxContainer/MainMenuButton" to="." method="_on_main_menu_button_pressed"]

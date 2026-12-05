@@ -1,0 +1,21 @@
+[gd_scene format=3 uid="uid://dg5n85sm0oai2"]
+
+[ext_resource type="Script" uid="uid://x48cr84ritaq" path="res://ui/color_filter.gd" id="1_ljs22"]
+[ext_resource type="Shader" uid="uid://donokdqy3di07" path="res://ui/hue_shift.gdshader" id="1_qbo4r"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_qc4gk"]
+shader = ExtResource("1_qbo4r")
+shader_parameter/hue_shift = 0.0
+
+[node name="ColorFilter" type="CanvasLayer" unique_id=499161907]
+layer = 5
+script = ExtResource("1_ljs22")
+
+[node name="Rect" type="ColorRect" parent="." unique_id=9234199]
+material = SubResource("ShaderMaterial_qc4gk")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
