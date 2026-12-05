@@ -42,6 +42,11 @@ const VOID_MAX_SPEED := 25.0  # terminal speed, the fall keeps this speed throug
 const RESPAWN_HEIGHT := 40.0  # the block reappears this many cells above the spawn point, keep it beyond the fog in main.tscn
 const SUN_RETURN_TIME := 1.8  # after a respawn the sun eases back to its normal direction
 
+# Moving platforms and lifts (see World movers)
+const MOVER_STEP_TIME := 0.45 # time to move one cell
+const MOVER_PAUSE := 0.2      # wait between two cells
+const MOVER_END_PAUSE := 0.8  # wait at each end of the path
+
 # Toggle the two sticking rules to compare how they feel
 @export var allow_wall_climb := true # rolling into a wall sticks the block to it
 @export var allow_edge_wrap := true  # rolling off an edge wraps onto the side face below
@@ -57,6 +62,8 @@ var game_over := false
 
 var sun_rest := Quaternion.IDENTITY # normal sun direction, the respawn turns the sun and eases it back
 var sun_tween: Tween
+# A move pressed while the active piece rides a platform step, done when the step ends
+var queued_event: InputEvent
 
 var world: World
 @onready var cam: FollowCamera = $Camera
@@ -310,6 +317,12 @@ func start_roll(p: Piece, pivot: Vector3, axis: Vector3, angle: float, new_cells
 
 
 func start_fall(p: Piece) -> void:
+	# A platform on its way under the piece catches it: the piece waits in the air until
+	# the platform's step ends, then lands on it (see _finish_mover_step)
+	if _mover_arriving_under(p):
+		p.waiting_for_mover = true
+		return
+
 	# A lying block hanging half over a ledge first tips over it, then falls
 	if p.cells.size() == 2 and not world.supported(p.cells, p.gravity) and world.partly_supported(p.cells, p.gravity) and not GridMath.is_standing(p.cells, p.gravity):
 		var c: Vector3i = p.cells[0] if world.has_plate(p.cells[0], p.gravity) else p.cells[1]
@@ -423,7 +436,7 @@ func refresh_world() -> void:
 			held.append(GridMath.face_key(p.cells[0], p.gravity))
 	world.update_bridges(held)
 	for p in pieces.duplicate():
-		if not p.is_animating() and not world.supported(p.cells, p.gravity):
+		if not p.is_animating() and not p.carried and not world.supported(p.cells, p.gravity):
 			start_fall(p)
 	update_hud()
 
@@ -529,7 +542,7 @@ func is_busy() -> bool:
 	if game_over:
 		return true
 	for p in pieces:
-		if p.is_animating():
+		if p.is_animating() or p.waiting_for_mover:
 			return true
 	return false
 
@@ -555,9 +568,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event.is_action_pressed("switch_piece") and pieces.size() > 1:
+		queued_event = null
 		var i := pieces.find(active)
 		set_active(pieces[(i + 1) % pieces.size()])
 		log_action("kocka:%d" % (pieces.find(active) + 1))
+		return
+
+	# Riding a platform, or standing right next to one that is between two cells:
+	# the move waits until the platform reaches the next cell, so it can't pass through it
+	var is_move := false
+	for a in ["move_forward", "move_back", "move_left", "move_right"]:
+		if event.is_action_pressed(a):
+			is_move = true
+	if is_move and (active.carried or _next_to_moving_mover(active)):
+		queued_event = event
 		return
 
 	var up := Vector3(-active.gravity)
@@ -593,6 +617,219 @@ func _unhandled_input(event: InputEvent) -> void:
 	if moved and take_snapshot() != before:
 		undo_stack.append(before)
 	update_hud()
+
+
+# ---------------------------------------------------------------- movers
+
+# Steps every moving platform and lift whose pause is over. Groups with a signal switch
+# only move while the signal is held, the others move all the time.
+func _process(delta: float) -> void:
+	if game_over or world == null:
+		return
+	for m in world.movers:
+		if m["moving"]:
+			continue
+		m["timer"] -= delta
+		if m["timer"] > 0.0:
+			continue
+		var g: Dictionary = m["group"]
+		if not g["signals"].is_empty() and not g["held"]:
+			continue
+		_try_step_mover(m)
+
+
+func _try_step_mover(m: Dictionary) -> void:
+	var next := world.mover_next_cell(m)
+	if next == m["cell"]:
+		m["timer"] = 1.0 # no path, nothing to do
+		return
+	# A piece rolling onto the mover, or rolling or falling right next to it, finishes first.
+	# Try again next frame.
+	if _piece_settling_on(m) or _piece_busy_near(m, next):
+		return
+	var riders := _riders_of(m)
+	if not _mover_path_clear(m, next, riders):
+		m["timer"] = MOVER_PAUSE # something is in the way, wait and try again
+		return
+	var cell: Vector3i = m["cell"]
+	var delta := next - cell
+	var rider_cells: Array[Vector3i] = []
+	for r in riders:
+		for c in r.cells:
+			rider_cells.append(c + delta)
+	m["region"] = _mover_region(m, next)
+	m["next"] = next
+	world.begin_mover_step(m, next, rider_cells)
+	for r in riders:
+		r.play_carry(Vector3(delta), MOVER_STEP_TIME)
+	world.animate_mover(m, next, MOVER_STEP_TIME, _finish_mover_step.bind(m, next, riders))
+
+
+func _finish_mover_step(m: Dictionary, next: Vector3i, riders: Array[Piece]) -> void:
+	var cell: Vector3i = m["cell"]
+	var delta := next - cell
+	m["region"] = []
+	world.end_mover_step(m, next)
+	for r in riders:
+		if not pieces.has(r):
+			continue
+		var cs: Array[Vector3i] = []
+		for c in r.cells:
+			cs.append(c + delta)
+		r.cells = cs
+		r.end_carry()
+	m["timer"] = MOVER_END_PAUSE if world.mover_at_end(m) else MOVER_PAUSE
+	m.erase("next")
+	# Pieces waiting in the air for this platform try again: they land on it now, keep
+	# waiting for another platform or fall
+	var waiting: Array[Piece] = []
+	for p in pieces:
+		if p.waiting_for_mover:
+			p.waiting_for_mover = false
+			waiting.append(p)
+	# Pieces that were only partly on the mover lose their support and fall
+	refresh_world()
+	for p in waiting:
+		if pieces.has(p) and not p.is_animating() and not p.waiting_for_mover:
+			on_landed(p)
+	if queued_event != null and is_instance_valid(active) and not active.carried:
+		var ev := queued_event
+		queued_event = null
+		_unhandled_input(ev)
+
+
+# Idle pieces resting only on faces of this mover, they ride along with it.
+# That includes pieces stuck to a side of a moving cube.
+func _riders_of(m: Dictionary) -> Array[Piece]:
+	var out: Array[Piece] = []
+	for p in pieces:
+		if p.is_animating() or p.carried:
+			continue
+		var rest := world.resting_faces(p.cells, p.gravity)
+		if rest.is_empty():
+			continue
+		var all_on := true
+		for k in rest:
+			if not world.is_mover_face(k, m):
+				all_on = false
+		if all_on:
+			out.append(p)
+	return out
+
+
+# Is a piece in the middle of an animation that ends resting on this mover
+func _piece_settling_on(m: Dictionary) -> bool:
+	for p in pieces:
+		if not p.is_animating():
+			continue
+		for k in world.resting_faces(p.cells, p.gravity):
+			if world.is_mover_face(k, m):
+				return true
+	return false
+
+
+# Cells a step from the mover's cell to next passes through: both positions of the
+# moving part (both sides of a slab) and the lift pillar
+func _mover_region(m: Dictionary, next: Vector3i) -> Array[Vector3i]:
+	var cell: Vector3i = m["cell"]
+	var out: Array[Vector3i] = [cell, next]
+	if not m["cube"]:
+		var n: Vector3i = m["normal"]
+		out.append(cell + n)
+		out.append(next + n)
+	out.append_array(world.pillar_cells_for(m, cell))
+	out.append_array(world.pillar_cells_for(m, next))
+	return out
+
+
+# Are any of cells within one cell (also diagonally) of any of region
+func _near(cells: Array[Vector3i], region: Array) -> bool:
+	for c in cells:
+		for r in region:
+			var rv: Vector3i = r
+			var d := c - rv
+			if absi(d.x) <= 1 and absi(d.y) <= 1 and absi(d.z) <= 1:
+				return true
+	return false
+
+
+# Is p right next to a platform that is between two cells
+func _next_to_moving_mover(p: Piece) -> bool:
+	for m in world.movers:
+		if m["moving"] and _near(p.cells, m.get("region", [])):
+			return true
+	return false
+
+
+# Is a piece (not riding this mover) falling right next to the step to next.
+# Rolling pieces do not stop the mover, so a platform can arrive under a piece that jumps
+# toward it: their cells already are the landing cells, _mover_path_clear checks those,
+# and start_fall lets the piece wait for a platform that is on its way under it.
+func _piece_busy_near(m: Dictionary, next: Vector3i) -> bool:
+	var region := _mover_region(m, next)
+	for p in pieces:
+		if p.is_falling() and _near(p.cells, region):
+			return true
+	return false
+
+
+# Will a platform that is moving right now put a face under p when its step ends
+func _mover_arriving_under(p: Piece) -> bool:
+	var below: Array[Vector3i] = []
+	if p.cells.size() == 1 or GridMath.is_standing(p.cells, p.gravity):
+		below.append(GridMath.face_key(GridMath.bottom_cell(p.cells, p.gravity), p.gravity))
+	else:
+		for c in p.cells:
+			below.append(GridMath.face_key(c, p.gravity))
+	for m in world.movers:
+		if not m["moving"] or not m.has("next"):
+			continue
+		for k in world.mover_faces_at(m, m["next"]):
+			if below.has(k):
+				return true
+	return false
+
+
+# Can the mover and its riders move to next: no solid cell, plate or other piece in the way
+func _mover_path_clear(m: Dictionary, next: Vector3i, riders: Array[Piece]) -> bool:
+	var cell: Vector3i = m["cell"]
+	var delta := next - cell
+	var cells_to_check: Array[Vector3i] = world.pillar_cells_for(m, next)
+	if m["cube"]:
+		cells_to_check.append(next)
+		var k := GridMath.face_key(cell, delta)
+		if world.faces.has(k) and not world.is_mover_face(k, m):
+			return false # a plate between the mover and the next cell
+	else:
+		# A slab lies on a face, nothing may be in the two cells on either side of it.
+		# Except a piece that would rest on the slab there (it jumped toward the platform),
+		# as long as the slab does not pass through that cell on the way (a lift moving
+		# up or down sweeps through one cell).
+		var n: Vector3i = m["normal"]
+		for c in [next, next + n]:
+			var swept: bool = (delta == n and c == next) or (delta == -n and c == next + n)
+			for o in pieces:
+				if riders.has(o) or not o.cells.has(c):
+					continue
+				var rests_on: bool = (c == next + n and o.gravity == -n) or (c == next and o.gravity == n)
+				if swept or not rests_on:
+					return false
+	for r in riders:
+		for c in r.cells:
+			var dst := c + delta
+			if r.cells.has(dst):
+				continue
+			cells_to_check.append(dst)
+			var k := GridMath.face_key(c, delta)
+			if world.faces.has(k) and not world.is_mover_face(k, m):
+				return false # a plate the rider would be pushed through
+	for c in cells_to_check:
+		if world.solid.has(c) and not is_same(world.solid[c].get("mover"), m):
+			return false
+		for o in pieces:
+			if not riders.has(o) and o.cells.has(c):
+				return false
+	return true
 
 
 # ---------------------------------------------------------------- undo

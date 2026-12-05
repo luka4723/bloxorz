@@ -57,6 +57,19 @@ albedo_color = Color(0.2509804, 0.7019608, 0.34901962, 1)
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_psjq4"]
 albedo_color = Color(0.8509804, 0.2, 0.2, 1)
 
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mover"]
+albedo_color = Color(0.25, 0.62, 0.68, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_path_end"]
+albedo_color = Color(0.95, 0.85, 0.2, 1)
+
+[sub_resource type="SphereMesh" id="SphereMesh_path_end"]
+radius = 0.2
+height = 0.4
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_lift_base"]
+albedo_color = Color(0.3, 0.32, 0.38, 1)
+
 [node name="TileLibrary" type="Node3D" unique_id=430833821]
 
 [node name="Floor" parent="." unique_id=1557493476 instance=ExtResource("1_h5oec")]
@@ -116,3 +129,17 @@ surface_material_override/0 = SubResource("StandardMaterial3D_3xvcc")
 
 [node name="Goal Cube" parent="." unique_id=1107893643 instance=ExtResource("2_467al")]
 surface_material_override/0 = SubResource("StandardMaterial3D_psjq4")
+
+[node name="Moving Cube" parent="." unique_id=1903362117 instance=ExtResource("2_467al")]
+surface_material_override/0 = SubResource("StandardMaterial3D_mover")
+
+[node name="Moving Slab" parent="." unique_id=1245079934 instance=ExtResource("1_h5oec")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+surface_material_override/0 = SubResource("StandardMaterial3D_mover")
+
+[node name="Path End" type="MeshInstance3D" parent="." unique_id=688154203]
+mesh = SubResource("SphereMesh_path_end")
+surface_material_override/0 = SubResource("StandardMaterial3D_path_end")
+
+[node name="Lift Base" parent="." unique_id=1577240691 instance=ExtResource("2_467al")]
+surface_material_override/0 = SubResource("StandardMaterial3D_lift_base")

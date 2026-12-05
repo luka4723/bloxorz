@@ -284,6 +284,30 @@ data = {
 [sub_resource type="ImageTexture" id="ImageTexture_mmchm"]
 image = SubResource("Image_m6ecb")
 
+[sub_resource type="StandardMaterial3D" id="mat_mover"]
+albedo_color = Color(0.25, 0.62, 0.68, 1)
+
+[sub_resource type="BoxMesh" id="mesh_mover_cube"]
+material = SubResource("mat_mover")
+
+[sub_resource type="BoxMesh" id="mesh_mover_slab"]
+material = SubResource("mat_mover")
+size = Vector3(0.98, 0.2, 0.98)
+
+[sub_resource type="StandardMaterial3D" id="mat_path_end"]
+albedo_color = Color(0.95, 0.85, 0.2, 1)
+
+[sub_resource type="SphereMesh" id="mesh_path_end"]
+material = SubResource("mat_path_end")
+radius = 0.2
+height = 0.4
+
+[sub_resource type="StandardMaterial3D" id="mat_lift_base"]
+albedo_color = Color(0.3, 0.32, 0.38, 1)
+
+[sub_resource type="BoxMesh" id="mesh_lift_base"]
+material = SubResource("mat_lift_base")
+
 [resource]
 item/0/name = "Floor"
 item/0/mesh = SubResource("BoxMesh_3xvcc")
@@ -405,4 +429,32 @@ item/14/shapes = []
 item/14/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 item/14/navigation_layers = 1
 item/14/preview = SubResource("ImageTexture_whpi8")
+item/15/name = "Moving Cube"
+item/15/mesh = SubResource("mesh_mover_cube")
+item/15/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/15/mesh_cast_shadow = 1
+item/15/shapes = []
+item/15/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/15/navigation_layers = 1
+item/16/name = "Moving Slab"
+item/16/mesh = SubResource("mesh_mover_slab")
+item/16/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+item/16/mesh_cast_shadow = 1
+item/16/shapes = []
+item/16/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/16/navigation_layers = 1
+item/17/name = "Path End"
+item/17/mesh = SubResource("mesh_path_end")
+item/17/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/17/mesh_cast_shadow = 1
+item/17/shapes = []
+item/17/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/17/navigation_layers = 1
+item/18/name = "Lift Base"
+item/18/mesh = SubResource("mesh_lift_base")
+item/18/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/18/mesh_cast_shadow = 1
+item/18/shapes = []
+item/18/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/18/navigation_layers = 1
 metadata/_editor_source_scene = "res://levels/tiles/tile_library.tscn"
