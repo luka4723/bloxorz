@@ -47,7 +47,12 @@ var _ghost_material: StandardMaterial3D
 @export var see_through_color := Color(0.91, 0.93, 0.76, 0.25)
 
 func _ready() -> void:
+	# A skin with its own tiles replaces the tile library before the grids are read,
+	# so everything built from the library (bridges, movers) uses the skin too
+	var skin := Skins.current()
 	for node in find_children("*", "GridMap"):
+		if skin != null and skin.tiles != null:
+			(node as GridMap).mesh_library = skin.tiles
 		_read_grid(node as GridMap)
 	_compute_bridge_sources()
 	_build_movers()
