@@ -1,3 +1,4 @@
+class_name Game
 extends Node3D
 
 # Rolling block prototype with switchable gravity, switches, bridges and splitting.

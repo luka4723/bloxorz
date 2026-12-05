@@ -42,10 +42,17 @@ custom_minimum_size = Vector2(220, 50)
 layout_mode = 2
 text = "Play"
 
+[node name="LevelsButton" type="Button" parent="VBoxContainer" unique_id=1236376356]
+custom_minimum_size = Vector2(220, 50)
+layout_mode = 2
+text = "Levels
+"
+
 [node name="QuitButton" type="Button" parent="VBoxContainer" unique_id=664725076]
 custom_minimum_size = Vector2(220, 50)
 layout_mode = 2
 text = "Quit"
 
 [connection signal="pressed" from="VBoxContainer/PlayButton" to="." method="_on_play_button_pressed"]
+[connection signal="pressed" from="VBoxContainer/LevelsButton" to="." method="_on_levels_button_pressed"]
 [connection signal="pressed" from="VBoxContainer/QuitButton" to="." method="_on_quit_button_pressed"]
