@@ -5,18 +5,17 @@ extends Camera3D
 # made of two independent choices:
 #   yaw:    four horizontal directions, 90 degrees apart (A / D turn left / right)
 #   height: 0 looks from above (offset.y, W), 1 from below (-offset.y, S)
-# Each view sees three faces of a cube. World up is always up on screen,
-# also when the camera looks from below.
+# Each view sees two faces of a cube: the top (or the bottom) and one side. World up
+# is always up on screen, also when the camera looks from below.
 # When the piece moves onto a face the current view can't see, the camera turns
 # as little as it can: a floor or ceiling flips the height, a wall turns the yaw
 # by 90 degrees if that is enough, otherwise by 180.
 # When the piece comes to rest with any of its corners hidden behind something,
 # the camera moves to the view that sees the most corners (see _fit_visibility).
 
-# Camera position relative to the piece in view (yaw 0, height 0). All three
-# components must be non zero to see three faces, and slightly uneven so it is
-# clear on screen which way is up, down, left and right.
-@export var offset := Vector3(-7.0, 6.0, 3.0)
+# Camera position relative to the piece in view (yaw 0, height 0). It looks straight
+# along one horizontal axis (z is 0), so only two faces of a cube are seen.
+@export var offset := Vector3(-7.0, 6.0, 0.0)
 @export var smoothing := 6.0
 @export var switch_time := 0.6
 
