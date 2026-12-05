@@ -3,7 +3,7 @@
 [ext_resource type="Script" uid="uid://bauvk1hn5f7t1" path="res://scripts/world.gd" id="1_mofoo"]
 [ext_resource type="MeshLibrary" uid="uid://cbg4mpb0pnmg7" path="res://levels/tiles.tres" id="2_nr3cb"]
 [ext_resource type="Script" uid="uid://ba11bpnp5l2n3" path="res://scripts/link_group.gd" id="3_j60wy"]
-[ext_resource type="ArrayMesh" path="res://assets/models/baked/floor_pad.res" id="4_pad"]
+[ext_resource type="ArrayMesh" uid="uid://cb7k7ss6rcj23" path="res://assets/models/baked/floor_pad.res" id="4_pad"]
 
 [node name="Level" type="Node3D" unique_id=1765843308]
 script = ExtResource("1_mofoo")
