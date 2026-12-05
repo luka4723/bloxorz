@@ -1,0 +1,24 @@
+[gd_scene format=3 uid="uid://dv5kh1myloauf"]
+
+[ext_resource type="Script" uid="uid://bauvk1hn5f7t1" path="res://scripts/world.gd" id="1_world"]
+[ext_resource type="MeshLibrary" uid="uid://cbg4mpb0pnmg7" path="res://levels/tiles.tres" id="2_tiles"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_base"]
+size = Vector3(0.98, 0.2, 0.98)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_base"]
+albedo_color = Color(0.5019608, 0.5294118, 0.6039216, 1)
+
+[node name="Level" type="Node3D" unique_id=1765843311]
+script = ExtResource("1_world")
+base_plate_mesh = SubResource("BoxMesh_base")
+base_plate_material = SubResource("StandardMaterial3D_base")
+
+[node name="Floor" type="GridMap" parent="." unique_id=38528508]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, -0.5, -0.5)
+mesh_library = ExtResource("2_tiles")
+cell_size = Vector3(1, 1, 1)
+data = {
+"cells": PackedInt32Array(2, 0, 3, 6, 0, 3, 65538, 0, 3, 65542, 0, 3, 131074, 0, 3, 131078, 0, 3, 196610, 0, 3, 196614, 0, 3, 262146, 0, 3, 262147, 0, 3, 262148, 0, 3, 262149, 0, 3, 262150, 0, 3, 0, 1, 2, 1, 1, 0, 2, 1, 0, 3, 1, 0, 0, 0, 0, 1, 0, 0, 6, 1, 0, 7, 1, 0, 8, 1, 0, 9, 1, 0, 7, 0, 0, 8, 0, 0, 9, 0, 1, 327682, 65535, 4, 327682, 65534, 4, 327683, 65535, 4, 327683, 65534, 4, 327684, 65535, 4, 327684, 65534, 4, 327685, 65535, 4, 327685, 65534, 4, 327686, 65535, 4, 327686, 65534, 4, 3, 0, 3, 65539, 0, 3, 0, 65535, 0, 1, 65535, 0, 2, 65535, 0, 3, 65535, 0)
+}
+metadata/_editor_floor_ = Vector3(0, 0, 0)
