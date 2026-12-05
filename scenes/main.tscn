@@ -8,7 +8,6 @@
 [ext_resource type="PackedScene" path="res://scenes/lighting.tscn" id="6_lighting"]
 [ext_resource type="PackedScene" uid="uid://c2uwx7516eiju" path="res://scenes/pause_menu.tscn" id="6_tefeu"]
 [ext_resource type="Material" path="res://assets/materials/outline.tres" id="7_outline"]
-[ext_resource type="PackedScene" path="res://scenes/animated_background.tscn" id="8_background"]
 
 [sub_resource type="QuadMesh" id="QuadMesh_outline"]
 size = Vector2(2, 2)
@@ -17,15 +16,13 @@ size = Vector2(2, 2)
 script = ExtResource("1_jyhfs")
 levels = Array[PackedScene]([ExtResource("2_tbgi4"), ExtResource("5_lvl02")])
 
-[node name="Background" parent="." instance=ExtResource("8_background")]
-visible = true
-
 [node name="Lighting" parent="." unique_id=157284918 instance=ExtResource("6_lighting")]
 
 [node name="Camera" type="Camera3D" parent="." unique_id=1982603494]
 projection = 1
 fov = 60.0
 size = 14.0
+near = -16.0
 far = 48.0
 script = ExtResource("3_tefeu")
 
