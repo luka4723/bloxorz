@@ -38,6 +38,9 @@ var _from_rot := Quaternion.IDENTITY
 var _to_rot := Quaternion.IDENTITY
 var _grow := false # a small cube grows into the full block during the drop
 
+# Riding a moving platform or lift: the game moves the cells, this only moves the node along
+var carried := false
+
 
 # Call before add_child, _ready uses these values
 func setup(cs: Array[Vector3i], g: Vector3i, f: Vector3i) -> void:
@@ -127,6 +130,19 @@ func play_land(target: Vector3, end_basis: Basis, on_done: Callable, grow := fal
 	_land_total = global_position.distance_to(target)
 	_from_rot = global_transform.basis.get_rotation_quaternion()
 	_to_rot = end_basis.get_rotation_quaternion()
+
+
+# Moves along with a platform by offset, with the same easing the platform uses
+func play_carry(offset: Vector3, duration: float) -> void:
+	carried = true
+	var tw := create_tween()
+	tw.tween_property(self, "global_position", global_position + offset, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+# The platform step is over, the node snaps exactly onto the (already moved) cells
+func end_carry() -> void:
+	carried = false
+	global_position = GridMath.cells_center(cells)
 
 
 func _start(kind: String, duration: float, on_done: Callable) -> void:
