@@ -101,6 +101,11 @@ copy_state={
 ]
 }
 
+[layer_names]
+
+3d_render/layer_1="World"
+3d_render/layer_2="Player"
+
 [physics]
 
 3d/physics_engine="Jolt Physics"
@@ -108,3 +113,6 @@ copy_state={
 [rendering]
 
 rendering_device/driver.windows="d3d12"
+anti_aliasing/quality/msaa_3d=2
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3

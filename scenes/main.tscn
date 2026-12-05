@@ -5,34 +5,32 @@
 [ext_resource type="Script" uid="uid://c1h6o7nf1s35l" path="res://scripts/follow_camera.gd" id="3_tefeu"]
 [ext_resource type="Script" uid="uid://dt1htti3lmoam" path="res://scripts/hud.gd" id="4_o6xl0"]
 [ext_resource type="PackedScene" path="res://levels/level_02.tscn" id="5_lvl02"]
+[ext_resource type="PackedScene" path="res://scenes/lighting.tscn" id="6_lighting"]
+[ext_resource type="Material" path="res://assets/materials/outline.tres" id="7_outline"]
 
-[sub_resource type="Environment" id="Environment_bk0gq"]
-background_mode = 1
-background_color = Color(0.10980392, 0.12156863, 0.14901961, 1)
-ambient_light_source = 2
-ambient_light_color = Color(0.6509804, 0.67058825, 0.7490196, 1)
-ambient_light_energy = 0.7
-fog_enabled = true
-fog_mode = 1
-fog_light_color = Color(0.10980392, 0.12156863, 0.14901961, 1)
-fog_density = 1.0
-fog_depth_begin = 26.0
-fog_depth_end = 42.0
+[sub_resource type="QuadMesh" id="QuadMesh_outline"]
+size = Vector2(2, 2)
 
 [node name="Main" type="Node3D" unique_id=1771224444]
 script = ExtResource("1_jyhfs")
 levels = Array[PackedScene]([ExtResource("2_tbgi4"), ExtResource("5_lvl02")])
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=476001588]
-environment = SubResource("Environment_bk0gq")
-
-[node name="Sun" type="DirectionalLight3D" parent="." unique_id=150469015]
-transform = Transform3D(0.81915206, 0.46984634, -0.32898995, 0, 0.57357645, 0.81915206, 0.57357645, -0.6710101, 0.46984634, 0, 0, 0)
-shadow_enabled = true
+[node name="Lighting" parent="." instance=ExtResource("6_lighting")]
 
 [node name="Camera" type="Camera3D" parent="." unique_id=1982603494]
+projection = 1
 fov = 60.0
+size = 11.0
+far = 48.0
 script = ExtResource("3_tefeu")
+
+[node name="Outline" type="MeshInstance3D" parent="Camera"]
+position = Vector3(0, 0, -1)
+cast_shadow = 0
+gi_mode = 0
+ignore_occlusion_culling = true
+mesh = SubResource("QuadMesh_outline")
+material_override = ExtResource("7_outline")
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=572679305]
 script = ExtResource("4_o6xl0")
