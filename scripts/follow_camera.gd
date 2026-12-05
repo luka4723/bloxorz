@@ -5,17 +5,18 @@ extends Camera3D
 # made of two independent choices:
 #   yaw:    four horizontal directions, 90 degrees apart (A / D turn left / right)
 #   height: 0 looks from above (offset.y, W), 1 from below (-offset.y, S)
-# Each view sees two faces of a cube: the top (or the bottom) and one side. World up
-# is always up on screen, also when the camera looks from below.
+# Each view sees three faces of a cube. World up is always up on screen,
+# also when the camera looks from below.
 # When the piece moves onto a face the current view can't see, the camera turns
-# as little as it can: a floor or ceiling flips the height, a wall turns the yaw
-# by 90 degrees if that is enough, otherwise by 180.
+# as little as it can: a wall turns the yaw by 90 degrees if that is enough,
+# otherwise by 180. Above or below is never changed by itself, only with W / S.
 # When the piece comes to rest with any of its corners hidden behind something,
 # the camera moves to the view that sees the most corners (see _fit_visibility).
 
-# Camera position relative to the piece in view (yaw 0, height 0). It looks straight
-# along one horizontal axis (z is 0), so only two faces of a cube are seen.
-@export var offset := Vector3(-7.0, 6.0, 0.0)
+# Camera position relative to the piece in view (yaw 0, height 0). All three
+# components must be non zero to see three faces, and slightly uneven so it is
+# clear on screen which way is up, down, left and right.
+@export var offset := Vector3(-7.0, 6.0, 3.0)
 @export var smoothing := 6.0
 @export var switch_time := 0.6
 
@@ -85,8 +86,8 @@ func turn(step: int) -> void:
 func _fit_face(g: Vector3i) -> void:
 	if _sees(g, yaw, height):
 		return
+	# Above or below is only ever changed by the player (W / S)
 	if g.y != 0:
-		height = 1 - height
 		return
 	for step in [1, -1, 2]:
 		if _sees(g, yaw + step, height):
@@ -98,10 +99,10 @@ func _sees(g: Vector3i, y: float, h: float) -> bool:
 	return Vector3(-g).dot(_offset_at(y, h)) > 0.0
 
 
-# If any corner of the target is hidden in the current view, picks among the eight
-# views the one that sees the most corners. On a tie the view that also sees the face
-# the piece stands on wins, then the closest one (fewer changes: a 90 degree turn or a
-# height flip is one change). The current view is only left for a strictly better one.
+# If any corner of the target is hidden in the current view, picks among the four
+# horizontal views (the height stays) the one that sees the most corners. On a tie the
+# view that also sees the face the piece stands on wins, then the closest one (a 90
+# degree turn before a 180 one). The current view is only left for a strictly better one.
 func _fit_visibility() -> void:
 	_checked_target = target
 	_checked_cells = target.cells.duplicate()
@@ -115,11 +116,8 @@ func _fit_visibility() -> void:
 
 	# Views from closest to farthest
 	var views: Array[Vector2i] = []
-	for dh in [0, 1]:
-		for dy in [0, 1, -1, 2]:
-			if dy == 0 and dh == 0:
-				continue
-			views.append(Vector2i(yaw + dy, height if dh == 0 else 1 - height))
+	for dy in [1, -1, 2]:
+		views.append(Vector2i(yaw + dy, height))
 	views.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _cost(a) < _cost(b))
 
 	# Closer views come first, so on a tie the closer one stays
