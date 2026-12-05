@@ -11,6 +11,9 @@ extends Node3D
 const BUMP_HIT := 0.35
 const TRANSITION_SHARPNESS := 12.0
 const LAND_SHARPNESS := 6.0 # softer than TRANSITION_SHARPNESS, so the drop onto the spawn is visible longer
+const ROLL_SQUASH := 0.12      # how much shorter a piece gets for a moment when a roll ends
+const ROLL_SQUASH_STANDING := 0.05 # the same when the full block lands standing on its small end
+const ROLL_SQUASH_TIME := 0.2
 const FULL_MESH := preload("res://assets/models/baked/player.res")
 const HALF_MESH := preload("res://assets/models/baked/player_half.res")
 
@@ -45,6 +48,11 @@ var carried := false
 # Hanging in the air for a moment because a platform is arriving under it (see Game.start_fall)
 var waiting_for_mover := false
 
+# Squash after a roll. Only the model is squashed, so it never holds up the next move
+var _squash_tween: Tween
+var _squash_dir := Vector3.DOWN # down, in the model's own axes
+var _squash_rest := Vector3.ONE # model scale without the squash
+var _squash_amount := ROLL_SQUASH
 
 # Call before add_child, _ready uses these values
 func setup(cs: Array[Vector3i], g: Vector3i) -> void:
@@ -162,6 +170,8 @@ func end_carry() -> void:
 
 
 func _start(kind: String, duration: float, on_done: Callable) -> void:
+	# A new animation starts from the model's normal shape
+	_end_squash()
 	_anim = kind
 	_t = 0.0
 	_dur = duration
@@ -211,6 +221,7 @@ func _process(delta: float) -> void:
 	if _t >= 1.0:
 		if _anim == "roll":
 			_snap()
+			_play_roll_squash()
 		elif _anim == "bump" or _anim == "squash":
 			global_transform = _from
 		_done()
@@ -251,3 +262,47 @@ func _full_mesh() -> Mesh:
 func _half_mesh() -> Mesh:
 	var s := Skins.current()
 	return s.half_block_mesh if s != null and s.half_block_mesh != null else HALF_MESH
+
+# ---------------------------------------------------------------- roll squash
+
+# A short squash and spring back when a roll ends, so the piece feels heavy
+func _play_roll_squash() -> void:
+	_end_squash()
+	_squash_rest = model.scale
+	_squash_dir = (global_basis.inverse() * Vector3(gravity)).round()
+	# Standing, the block squashes along its long side, so the same amount would look twice as strong
+	var standing := not is_small() and GridMath.is_standing(cells, gravity)
+	_squash_amount = ROLL_SQUASH_STANDING if standing else ROLL_SQUASH
+	_squash_tween = create_tween()
+	_squash_tween.tween_method(_apply_squash, 0.0, 1.0, ROLL_SQUASH_TIME * 0.3) \
+				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	# TRANS_BACK goes a little past 0, the piece stretches for a moment like a spring
+	_squash_tween.tween_method(_apply_squash, 1.0, 0.0, ROLL_SQUASH_TIME * 0.7) \
+				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_squash_tween.tween_callback(_reset_model)
+
+
+# s = 0: normal shape, s = 1: fully squashed. The face on the floor stays in place.
+func _apply_squash(s: float) -> void:
+	var d := _squash_dir
+	var along := 1.0 - _squash_amount * s
+	var across := 1.0 + _squash_amount * 0.5 * s
+	var sq := Basis(
+		Vector3(across, 0, 0) + (along - across) * d.x * d,
+		Vector3(0, across, 0) + (along - across) * d.y * d,
+		Vector3(0, 0, across) + (along - across) * d.z * d)
+	var half := model.mesh.get_aabb().size * _squash_rest.abs() * 0.5
+	var anchor := d * absf(d.dot(half))
+	model.transform = Transform3D(sq, anchor - sq * anchor) * Transform3D(Basis.from_scale(_squash_rest), Vector3.ZERO)
+
+
+func _end_squash() -> void:
+	if _squash_tween == null:
+		return
+	_squash_tween.kill()
+	_squash_tween = null
+	_reset_model()
+
+
+func _reset_model() -> void:
+	model.transform = Transform3D(Basis.from_scale(_squash_rest), Vector3.ZERO)
