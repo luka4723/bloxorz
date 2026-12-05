@@ -2,9 +2,10 @@ class_name FollowCamera
 extends Camera3D
 
 # Follows the target piece without turning with it. The camera has eight views,
-# made of two independent choices, and only the player changes them:
+# made of two independent choices:
 #   yaw:    four horizontal directions, 90 degrees apart (A / D turn left / right)
 #   height: 0 looks from above (offset.y, W), 1 from below (-offset.y, S)
+# After a move onto another surface the yaw may turn by itself, see turn_to_keep_going.
 # Each view sees three faces of a cube. World up is always up on screen,
 # also when the camera looks from below.
 
@@ -58,35 +59,42 @@ func turn(step: int) -> void:
 
 
 # Grid direction along the surface (perpendicular to g) for an arrow key, key_dir uses
-# x = right, y = forward. It depends only on the surface and the view, never on earlier
-# moves, so in one place and one view a key always goes the same way.
-#   floor: forward goes the way the camera looks, right to the camera's right
+# x = right, y = forward. It depends only on the surface and the horizontal turn of
+# the view (not on above or below), never on earlier moves, so in one place and one
+# view a key always goes the same way.
+#   floor and ceiling: forward goes the way the camera looks, right to its right
 #   wall: the floor directions turned onto the wall, the way a piece turns when it
 #     rolls from the floor onto it (over an edge or by sticking to it). So the key that
 #     takes the piece from the floor onto a wall keeps going the same way on the wall,
 #     and the opposite key brings it back.
-#   ceiling: as on screen, forward is up on screen (away from the camera when it looks
-#     from above, toward it from below) and right is the camera's right. This agrees
-#     with the walls along one axis only: over an edge to a wall along the other axis
-#     the same key can take the piece back.
+# Where this would not let a key keep going around a wall, see turn_to_keep_going.
 # Uses the view the camera is heading to, so input doesn't change mid flight.
 func grid_dir(key_dir: Vector2, g: Vector3i) -> Vector3i:
-	var dirs := _surface_dirs(g)
+	return _grid_dir_at(key_dir, g, yaw)
+
+
+func _grid_dir_at(key_dir: Vector2, g: Vector3i, y: int) -> Vector3i:
+	var dirs := _floor_dirs(y)
+	if g.y == 0:
+		dirs = _turned(dirs, Vector3.UP, Vector3(-g))
 	return dirs[0] * int(key_dir.y) + dirs[1] * int(key_dir.x)
 
 
-# [forward, right] on the surface the piece with gravity g stands on
-func _surface_dirs(g: Vector3i) -> Array[Vector3i]:
-	var f := _floor_dirs()
-	if g.y < 0:
-		return f
-	if g.y == 0:
-		return _turned(f, Vector3.UP, Vector3(-g))
-	return [-f[0] if height == 1 else f[0], f[1]]
+# Called after the key key_dir took the piece onto a surface with gravity g, where it
+# keeps going in direction ahead (on around the wall). If the key would go some other
+# way now, the camera turns (as little as it can, the height stays) so that it goes
+# ahead, then holding one key rolls the piece all the way around a wall.
+func turn_to_keep_going(key_dir: Vector2, g: Vector3i, ahead: Vector3i) -> void:
+	if _grid_dir_at(key_dir, g, yaw) == ahead:
+		return
+	for step in [1, -1, 2]:
+		if _grid_dir_at(key_dir, g, yaw + step) == ahead:
+			yaw += step
+			return
 
 
-func _floor_dirs() -> Array[Vector3i]:
-	var b := _transform_at(Vector3.ZERO, yaw, height).basis
+func _floor_dirs(y: int) -> Array[Vector3i]:
+	var b := _transform_at(Vector3.ZERO, y, 0).basis
 	var look := Vector3(-b.z.x, 0.0, -b.z.z)
 	var forward := Vector3i(int(signf(look.x)), 0, 0) if absf(look.x) > absf(look.z) else Vector3i(0, 0, int(signf(look.z)))
 	return [forward, Vector3i(Vector3(forward).cross(Vector3.UP).round())]

@@ -298,6 +298,22 @@ func key_dir(action: String) -> Vector3i:
 	return cam.grid_dir(MOVE_KEYS[action], active.gravity)
 
 
+# Moves the active piece with an arrow key. When that puts it on another surface, the
+# camera may turn so the same key keeps it going on around (see
+# FollowCamera.turn_to_keep_going).
+func press_move(action: String) -> void:
+	var p := active
+	var old_g := p.gravity
+	var old_cells := p.cells.duplicate()
+	if not try_move(p, key_dir(action)) or p.gravity == old_g:
+		return
+	# Over an edge the piece goes on the way it was falling before (down past the edge),
+	# after sticking to a wall it goes on away from the surface it left (up the wall)
+	var stuck := p.cells == old_cells
+	var ahead := -old_g if stuck else old_g
+	cam.turn_to_keep_going(MOVE_KEYS[action], p.gravity, ahead)
+
+
 func start_roll(p: Piece, pivot: Vector3, axis: Vector3, angle: float, new_cells: Array[Vector3i], new_g: Vector3i, then_fall: bool) -> void:
 	# Logic state changes right away, the animation only catches up visually
 	p.cells = new_cells
@@ -558,7 +574,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed(k):
 			move_key = k
 	if move_key != "":
-		try_move(active, key_dir(move_key))
+		press_move(move_key)
 	elif event.is_action_pressed("camera_left"):
 		cam.turn(-1)
 		moved = false
