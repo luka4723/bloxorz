@@ -5,7 +5,8 @@ extends Camera3D
 # made of two independent choices:
 #   yaw:    four horizontal directions, 90 degrees apart (A / D turn left / right)
 #   height: 0 looks from above (offset.y, W), 1 from below (-offset.y, S)
-# After a move onto another surface the yaw may turn by itself, see turn_to_keep_going.
+# After a move onto another surface the yaw may turn by itself, see turn_to_keep_going,
+# and once the piece rests the height may change, see _fit_height.
 # Each view sees three faces of a cube. World up is always up on screen,
 # also when the camera looks from below.
 
@@ -17,6 +18,9 @@ extends Camera3D
 @export var switch_time := 0.6
 
 var target: Piece
+# Set by the game, used to find what hides the piece
+var world: World
+var pieces: Array[Piece] = []
 
 # The view being shown or flown to. yaw is not wrapped to 0..3, so turning
 # always animates the short way (3 -> 4 is one step, not three back)
@@ -25,6 +29,9 @@ var height := 0
 var _yaw := _Glide.new()
 var _height := _Glide.new()
 var _focus := Vector3.ZERO
+var _checked_target: Piece
+var _checked_cells: Array[Vector3i] = []
+var _checked_gravity := Vector3i.ZERO
 
 
 # Moves a shown value to its goal in one smooth motion (slow start, slow stop), however
@@ -56,6 +63,10 @@ class _Glide:
 func _process(delta: float) -> void:
 	if not is_instance_valid(target):
 		return
+	# Once the piece rests in a new place, look from where it is seen better
+	if not target.is_animating() and (target != _checked_target or target.cells != _checked_cells \
+			or target.gravity != _checked_gravity):
+		_fit_height()
 	var y := _yaw.update(float(yaw), delta, switch_time)
 	var h := _height.update(float(height), delta, switch_time)
 	var k := 1.0 - exp(-smoothing * delta)
@@ -67,10 +78,76 @@ func _process(delta: float) -> void:
 func snap_to_target() -> void:
 	if not is_instance_valid(target):
 		return
+	_fit_height()
 	_yaw.snap(float(yaw))
 	_height.snap(float(height))
 	_focus = target.global_position
 	global_transform = _transform_at(_focus, float(yaw), float(height))
+
+
+# Looks from above or from below, whichever sees more of the 8 corners of the target
+# (from the same horizontal turn). On a tie the one that sees the face the piece is
+# stuck to wins, if that is a tie too the camera stays. Called once each time the
+# piece comes to rest somewhere new, so W / S still choose until the next move.
+func _fit_height() -> void:
+	_checked_target = target
+	_checked_cells = target.cells.duplicate()
+	_checked_gravity = target.gravity
+	if world == null:
+		return
+	var corners := _corners()
+	var boxes := _obstacles()
+	var other := 1 - height
+	if _score(corners, boxes, other) > _score(corners, boxes, height):
+		height = other
+
+
+func _score(corners: Array[Vector3], boxes: Array[AABB], h: int) -> int:
+	var seen := _seen_count(corners, boxes, _offset_at(yaw, h))
+	return seen * 2 + (1 if Vector3(-target.gravity).dot(_offset_at(yaw, h)) > 0.0 else 0)
+
+
+# The eight corners of the target's box (the full block or a small cube), pulled in
+# a little so a plate the piece rests on or touches does not count as hiding them
+func _corners() -> Array[Vector3]:
+	var lo := Vector3(target.cells[0])
+	var hi := lo
+	for c in target.cells:
+		lo = lo.min(Vector3(c))
+		hi = hi.max(Vector3(c))
+	var r := 0.45 # the piece mesh ends at 0.48 from the cell center
+	var pts: Array[Vector3] = []
+	for x in [lo.x - r, hi.x + r]:
+		for y in [lo.y - r, hi.y + r]:
+			for z in [lo.z - r, hi.z + r]:
+				pts.append(Vector3(x, y, z))
+	return pts
+
+
+# Plates, cubes and the other pieces that can be between the camera and the target
+func _obstacles() -> Array[AABB]:
+	var center := GridMath.cells_center(target.cells)
+	var boxes := world.obstacle_boxes(center, offset.length() + 2.0)
+	for o in pieces:
+		if o == target or not is_instance_valid(o):
+			continue
+		for c in o.cells:
+			boxes.append(AABB(Vector3(c) - Vector3(0.48, 0.48, 0.48), Vector3(0.96, 0.96, 0.96)))
+	return boxes
+
+
+# How many of the points have a free line to a camera at offset o from them
+func _seen_count(points: Array[Vector3], boxes: Array[AABB], o: Vector3) -> int:
+	var seen := 0
+	for p in points:
+		var free := true
+		for b in boxes:
+			if b.intersects_segment(p, p + o) != null:
+				free = false
+				break
+		if free:
+			seen += 1
+	return seen
 
 
 # Moves the camera together with its target without any visible jump (used by respawn)
@@ -147,4 +224,3 @@ func _offset_at(y: float, h: float) -> Vector3:
 func _transform_at(focus: Vector3, y: float, h: float) -> Transform3D:
 	var pos := focus + _offset_at(y, h)
 	return Transform3D(Basis.looking_at(focus - pos, Vector3.UP), pos)
-
