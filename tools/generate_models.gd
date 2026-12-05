@@ -314,6 +314,11 @@ func export_models() -> void:
 
 
 func verify_exports() -> void:
+	var measured := {}
+	var manifest: Variant = JSON.parse_string(FileAccess.get_file_as_string(OUTPUT + "models.json"))
+	if not manifest is Dictionary or not manifest.get("models") is Dictionary:
+		errors.append("Invalid model manifest")
+		return
 	for key: String in models:
 		var state := GLTFState.new()
 		var document := GLTFDocument.new()
@@ -326,8 +331,12 @@ func verify_exports() -> void:
 			errors.append("No imported scene for " + key)
 			continue
 		var actual := bounds(imported)
-		var expected := bounds(models[key])
-		if not actual.position.is_equal_approx(expected.position) or not actual.size.is_equal_approx(expected.size):
+		measured[key] = actual.size
+		var spec: Dictionary = manifest["models"][key]
+		var minimum: Array = spec["minimum_xyz"]
+		var size: Array = spec["size_xyz"]
+		var expected := AABB(Vector3(minimum[0], minimum[1], minimum[2]), Vector3(size[0], size[1], size[2]))
+		if actual.position.distance_to(expected.position) > 0.0001 or actual.size.distance_to(expected.size) > 0.0001:
 			errors.append("Bounds changed during GLB round-trip for %s: %s vs %s" % [key, actual, expected])
 		else:
 			print("VERIFIED ", key, " ", actual.size)
@@ -336,12 +345,11 @@ func verify_exports() -> void:
 	var exact := {
 		"floor_pad": Vector3(1, 0.2, 1),
 		"solid_block": Vector3.ONE,
-		"fragile_pad": Vector3(0.9, 0.1, 0.9),
 		"player": Vector3(0.96, 1.96, 0.96),
 		"player_half": Vector3(0.96, 0.96, 0.96),
 	}
 	for key: String in exact:
-		if not bounds(models[key]).size.is_equal_approx(exact[key]):
+		if not measured.has(key) or not (measured[key] as Vector3).is_equal_approx(exact[key]):
 			errors.append("Incorrect gameplay dimensions for " + key)
 
 

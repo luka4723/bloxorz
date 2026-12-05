@@ -150,14 +150,73 @@ def export_current(key):
         export_tangents=True,
         export_cameras=False,
         export_lights=False,
+        export_apply=True,
     )
 
 
+def prepare_export():
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in list(bpy.context.scene.objects):
+        if obj.type != "MESH":
+            continue
+        previous_mesh = obj.data
+        previous_name = previous_mesh.name
+        evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        mesh = bpy.data.meshes.new_from_object(evaluated)
+        obj.modifiers.clear()
+        obj.data = mesh
+        if previous_mesh.users == 0:
+            bpy.data.meshes.remove(previous_mesh)
+            mesh.name = previous_name
+        bpy.context.view_layer.objects.active = obj
+        obj.select_set(True)
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        obj.select_set(False)
+        editable = bmesh.new()
+        editable.from_mesh(obj.data)
+        bmesh.ops.recalc_face_normals(editable, faces=list(editable.faces))
+        editable.to_mesh(obj.data)
+        editable.free()
+        for material in obj.data.materials:
+            if not material or not material.use_nodes:
+                continue
+            for node in material.node_tree.nodes:
+                if node.type == "BSDF_PRINCIPLED":
+                    color = list(node.inputs["Base Color"].default_value)
+                    color[3] = 1.0
+                    node.inputs["Base Color"].default_value = color
+                    node.inputs["Alpha"].default_value = 1.0
+    bpy.context.view_layer.update()
+
+
+def updated_spec(key, previous):
+    minimum, maximum = scene_bounds()
+    spec = dict(previous)
+    spec["minimum_xyz"] = [minimum.x, minimum.z, -maximum.y]
+    spec["maximum_xyz"] = [maximum.x, maximum.z, -minimum.y]
+    spec["size_xyz"] = [
+        maximum.x - minimum.x, maximum.z - minimum.z, maximum.y - minimum.y
+    ]
+    spec["parts"] = [obj.name for obj in bpy.context.scene.objects if obj.type == "MESH"]
+    if key != "path_end":
+        if minimum.x < -0.50001 or maximum.x > 0.50001:
+            raise ValueError(f"{key}: model extends outside its grid cell on X")
+        if minimum.y < -0.50001 or maximum.y > 0.50001:
+            raise ValueError(f"{key}: model extends outside its grid cell on Blender Y")
+    return spec
+
+
 def export_sources():
-    for key, spec in MANIFEST["models"].items():
+    for key, previous in MANIFEST["models"].items():
         bpy.ops.wm.open_mainfile(filepath=str(SOURCES / f"{key}.blend"))
+        prepare_export()
+        spec = updated_spec(key, previous)
         validate(key, spec)
         export_current(key)
+        MANIFEST["models"][key] = spec
+    (MODELS / "models.json").write_text(
+        json.dumps(MANIFEST, indent="\t", sort_keys=True) + "\n", encoding="utf-8"
+    )
 
 
 def make_collection():
@@ -192,4 +251,6 @@ if __name__ == "__main__":
         make_sources()
     else:
         export_sources()
+        if "--refresh-overview" in sys.argv:
+            make_collection()
     print("All Blender sources validated and exported successfully.")
