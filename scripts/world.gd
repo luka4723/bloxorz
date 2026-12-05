@@ -57,6 +57,7 @@ func _read_grid(gm: GridMap) -> void:
 		"bridges": [], # [{ "cell", "key", "node", "home", "normal", "shown", "source", "order" }]
 		"signals": [], # face keys
 		"targets": {}, # "A" / "B" -> [cell, normal]
+		"fold": false,
 		"held": false, # a signal switch of the group is held right now
 	}
 	# Plain GridMaps use the defaults, link groups have their own settings
@@ -64,6 +65,7 @@ func _read_grid(gm: GridMap) -> void:
 	if link != null:
 		g["mode"] = link.mode
 		g["on"] = link.bridges_start_active
+		g["fold"] = link.fold_bridges
 	groups[gm] = g
 
 	for c in gm.get_used_cells():
@@ -350,10 +352,12 @@ func update_bridges(held: Array[Vector3i]) -> void:
 
 			if not bridges_ready:
 				b["shown"] = shown
-				_set_bridge_instant(b, shown)
+				_set_bridge_instant(b, shown, g["style"])
 			elif b["shown"] != shown:
 				b["shown"] = shown
-				if g["style"] == "toggle":
+				if g["style"] == "fold":
+					_animate_fold_bridge(b, shown)
+				elif g["style"] == "toggle":
 					_animate_slide_bridge(b, shown)
 				else:
 					# Small delay per tile so the bridge builds up one plate after another
@@ -368,7 +372,10 @@ func update_bridges(held: Array[Vector3i]) -> void:
 func _compute_bridge_sources() -> void:
 	for gm in groups:
 		var g: Dictionary = groups[gm]
-		g["style"] = "toggle" if g["signals"].is_empty() else "hold"
+		if g["fold"]:
+			g["style"] = "fold"
+		else:
+			g["style"] = "toggle" if g["signals"].is_empty() else "hold"
 		var bridges: Array = g["bridges"]
 		var frontier: Array = []
 		for b in bridges:
@@ -402,10 +409,51 @@ func _compute_bridge_sources() -> void:
 				b["source"] = GridMath.pick_forward(Vector3i(1, 0, 0), b["normal"])
 
 
-func _set_bridge_instant(b: Dictionary, shown: bool) -> void:
+func _set_bridge_instant(b: Dictionary, shown: bool, style: String) -> void:
 	var node: MeshInstance3D = b["node"]
+	if style == "fold":
+		# Folded bridges are always visible, closed ones are hidden under the land next to them
+		b["fold"] = 0.0 if shown else 1.0
+		node.visible = true
+		node.transform = _fold_transform(b, b["fold"])
+		return
 	node.visible = shown
 	node.transform = b["home"]
+
+
+# How far under the land plates a closed bridge plate lies
+const FOLD_DEPTH := 0.25
+
+# The plate at fold progress p. 0 is the plate in place, 1 lies under the land it comes
+# out of. The first half of the way it sinks below the land plane, the second half it slides
+# back under the land, so opening is: slide out under the gap, then rise into place.
+# Every plate slides back as far as its order, so a longer bridge is stacked under the land.
+func _fold_transform(b: Dictionary, p: float) -> Transform3D:
+	var n := Vector3(b["normal"])
+	var s := Vector3(b["source"])
+	var sink := smoothstep(0.0, 1.0, clampf(p * 2.0, 0.0, 1.0))
+	var slide := smoothstep(0.0, 1.0, clampf(p * 2.0 - 1.0, 0.0, 1.0))
+	var offset := n * FOLD_DEPTH * sink + s * (int(b["order"]) + 1) * slide
+	return Transform3D(Basis.IDENTITY, offset) * (b["home"] as Transform3D)
+
+
+# Opens the plate (slide out under the gap, then rise into place) or closes it (sink, then
+# slide back under the land). All plates move at once, so the halves of a bridge meet in the
+# middle and rise together. Starts from the current progress, so pressing the switch again
+# mid-move turns it around.
+func _animate_fold_bridge(b: Dictionary, shown: bool) -> void:
+	var node: MeshInstance3D = b["node"]
+	var from: float = b.get("fold", 1.0 if shown else 0.0)
+	var to := 0.0 if shown else 1.0
+
+	_kill_bridge_tween(b)
+	node.visible = true
+	var tw := create_tween()
+	b["tween"] = tw
+	var set_fold := func(p: float) -> void:
+		b["fold"] = p
+		node.transform = _fold_transform(b, p)
+	tw.tween_method(set_fold, from, to, 0.9 * absf(to - from))
 
 
 func _kill_bridge_tween(b: Dictionary) -> void:
