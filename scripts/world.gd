@@ -35,8 +35,7 @@ var bridges_ready := false
 var broken: Array[Dictionary] = []
 # Moving platforms and lifts, one per link group, see _build_movers. The game steps them.
 var movers: Array[Dictionary] = []
-var _pillar_mesh: BoxMesh
-var _pillar_material: StandardMaterial3D
+var _pillar_mesh: Mesh = preload("res://assets/models/baked/lift_pillar.res")
 
 
 func _ready() -> void:
@@ -472,10 +471,6 @@ func _animate_rise_bridge(b: Dictionary, shown: bool, delay: float) -> void:
 # The game decides when a mover steps (it has to carry the pieces), this only keeps
 # the faces, the solid cells and the visuals in order.
 func _build_movers() -> void:
-	_pillar_mesh = BoxMesh.new()
-	_pillar_mesh.size = Vector3(0.5, 1.0, 0.5)
-	_pillar_material = StandardMaterial3D.new()
-	_pillar_material.albedo_color = Color(0.45, 0.47, 0.52)
 	for gm in groups:
 		var g: Dictionary = groups[gm]
 		if not g.has("mover_src"):
@@ -517,7 +512,6 @@ func _build_movers() -> void:
 			m["base"] = g["lift_base"]
 			var pillar := MeshInstance3D.new()
 			pillar.mesh = _pillar_mesh
-			pillar.material_override = _pillar_material
 			add_child(pillar)
 			m["pillar"] = pillar
 		movers.append(m)

@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Environment" path="res://assets/environments/mockup.tres" id="1_environment"]
+
+[node name="Lighting" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = ExtResource("1_environment")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-50, -150, 0)
+light_color = Color(1, 0.972549, 0.8901961, 1)
+light_energy = 0.8
+light_specular = 0.5
+light_angular_distance = 0.0
+shadow_enabled = true
+shadow_bias = 0.03
+shadow_normal_bias = 2.0
+shadow_blur = 0.5
+directional_shadow_mode = 0
+directional_shadow_max_distance = 32.0
+
+[node name="BlueFill" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-12, 30, 0)
+light_color = Color(0.5529412, 0.6666667, 1, 1)
+light_energy = 0.35
+light_specular = 0.3
+light_angular_distance = 0.0
+sky_mode = 1
