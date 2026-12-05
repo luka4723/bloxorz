@@ -4,3 +4,10 @@
 
 # Rider / JetBrains IDE settings and caches
 .idea/
+
+# Backend
+backend/docs/
+backend/.env
+backend/*.db
+backend/.venv/
+__pycache__/
