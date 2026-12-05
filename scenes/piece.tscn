@@ -9,4 +9,12 @@ script = ExtResource("1_gebih")
 idle_material = ExtResource("3_idle")
 
 [node name="Model" type="MeshInstance3D" parent="." unique_id=583676636]
+layers = 2
 mesh = ExtResource("2_model")
+
+[node name="SpillLight" type="OmniLight3D" parent="."]
+light_color = Color(1, 0.09411765, 0.49019608, 1)
+light_energy = 0.6
+light_specular = 0.0
+light_cull_mask = 1
+omni_range = 2.5
