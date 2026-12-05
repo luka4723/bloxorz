@@ -12,7 +12,6 @@ extends Camera3D
 # by 90 degrees if that is enough, otherwise by 180.
 # When the piece comes to rest with any of its corners hidden behind something,
 # the camera moves to the view that sees the most corners (see _fit_visibility).
-# The camera never changes what the movement keys do, those follow the piece.
 
 # Camera position relative to the piece in view (yaw 0, height 0). All three
 # components must be non zero to see three faces, and slightly uneven so it is
@@ -175,6 +174,24 @@ func _obstacles() -> Array[AABB]:
 		for c in o.cells:
 			boxes.append(AABB(Vector3(c) - Vector3(0.48, 0.48, 0.48), Vector3(0.96, 0.96, 0.96)))
 	return boxes
+
+
+# Grid direction along the surface (perpendicular to g) that looks most like
+# screen_dir on screen, screen_dir uses x = right, y = up.
+# Uses the view the camera is heading to, so input doesn't change mid flight.
+func grid_dir(screen_dir: Vector2, g: Vector3i) -> Vector3i:
+	var b := _transform_at(Vector3.ZERO, yaw, height).basis
+	var best := Vector3i.ZERO
+	var best_dot := -INF
+	for d in GridMath.DIRS:
+		if Vector3(d).dot(Vector3(g)) != 0.0:
+			continue
+		var s := Vector2(Vector3(d).dot(b.x), Vector3(d).dot(b.y)).normalized()
+		var dot := s.dot(screen_dir)
+		if dot > best_dot:
+			best_dot = dot
+			best = d
+	return best
 
 
 # How many of the points have a free line to the camera in view (y, h)
