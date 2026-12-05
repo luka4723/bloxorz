@@ -5,8 +5,8 @@
 [ext_resource type="Script" uid="uid://c1h6o7nf1s35l" path="res://scripts/follow_camera.gd" id="3_tefeu"]
 [ext_resource type="Script" uid="uid://dt1htti3lmoam" path="res://scripts/hud.gd" id="4_o6xl0"]
 [ext_resource type="PackedScene" uid="uid://cx4tes727658u" path="res://levels/level_02.tscn" id="5_lvl02"]
-[ext_resource type="PackedScene" uid="uid://c2uwx7516eiju" path="res://scenes/pause_menu.tscn" id="6_tefeu"]
 [ext_resource type="PackedScene" path="res://scenes/lighting.tscn" id="6_lighting"]
+[ext_resource type="PackedScene" uid="uid://c2uwx7516eiju" path="res://scenes/pause_menu.tscn" id="6_tefeu"]
 [ext_resource type="Material" path="res://assets/materials/outline.tres" id="7_outline"]
 
 [sub_resource type="QuadMesh" id="QuadMesh_outline"]
@@ -16,22 +16,22 @@ size = Vector2(2, 2)
 script = ExtResource("1_jyhfs")
 levels = Array[PackedScene]([ExtResource("2_tbgi4"), ExtResource("5_lvl02")])
 
-[node name="Lighting" parent="." instance=ExtResource("6_lighting")]
+[node name="Lighting" parent="." unique_id=157284918 instance=ExtResource("6_lighting")]
 
 [node name="Camera" type="Camera3D" parent="." unique_id=1982603494]
 projection = 1
 fov = 60.0
-size = 11.0
+size = 14.0
 far = 48.0
 script = ExtResource("3_tefeu")
 
-[node name="Outline" type="MeshInstance3D" parent="Camera"]
-position = Vector3(0, 0, -1)
-cast_shadow = 0
-gi_mode = 0
-ignore_occlusion_culling = true
-mesh = SubResource("QuadMesh_outline")
+[node name="Outline" type="MeshInstance3D" parent="Camera" unique_id=1350893537]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1)
 material_override = ExtResource("7_outline")
+cast_shadow = 0
+ignore_occlusion_culling = true
+gi_mode = 0
+mesh = SubResource("QuadMesh_outline")
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=572679305]
 script = ExtResource("4_o6xl0")

@@ -37,6 +37,11 @@ var broken: Array[Dictionary] = []
 var movers: Array[Dictionary] = []
 var _pillar_mesh: Mesh = preload("res://assets/models/baked/lift_pillar.res")
 
+# Tiles made see-through because they hide the piece, see set_see_through:
+# [{ "grid", "cell", "item", "ori", "node" }]
+var _see_through: Array[Dictionary] = []
+var _ghost_material: StandardMaterial3D
+@export var see_through_color := Color(0.91, 0.93, 0.76, 0.25)
 
 func _ready() -> void:
 	for node in find_children("*", "GridMap"):
@@ -250,6 +255,8 @@ func press_switch(k: Vector3i) -> void:
 
 
 func break_face(k: Vector3i) -> void:
+	# A see-through tile is out of its GridMap, put it back first so it breaks properly
+	clear_see_through()
 	var f: Dictionary = faces[k]
 	var c: Vector3i = f["cell"]
 	var gm := f["grid"] as GridMap
@@ -653,3 +660,83 @@ func _place_mover_at(center: Vector3, m: Dictionary) -> void:
 	pillar.visible = true
 	var rot := Basis(Vector3.RIGHT, PI) if u.dot(Vector3.UP) < -0.99 else Basis(Quaternion(Vector3.UP, u))
 	pillar.transform = Transform3D(rot * Basis.from_scale(Vector3(1.0, length, 1.0)), (from + to) * 0.5)
+	
+	
+# ---------------------------------------------------------------- see-through
+
+# GridMap cells with a tile on a line from one of the points to that point + o
+# (o points to the camera), so the tiles that hide those points
+func tiles_between(points: Array[Vector3], o: Vector3) -> Array[Dictionary]:
+	var center := points[0]
+	var radius := o.length() + 2.0
+	var shrink := Vector3(0.005, 0.005, 0.005)
+	var candidates: Array[Dictionary] = []
+	for k in faces:
+		var f: Dictionary = faces[k]
+		if f["item"] in [Tiles.CUBE, Tiles.FRAGILE_CUBE, Tiles.LIFT_BASE, Tiles.MOVER_CUBE]:
+			continue # cubes are added as whole boxes below
+		if (Vector3(k) * 0.5).distance_to(center) > radius:
+			continue
+		var cell: Vector3i = f["cell"]
+		var n := Vector3(k - cell * 2)
+		var size := Vector3(0.98, 0.98, 0.98) - n.abs() * 0.96
+		candidates.append({ "grid": f["grid"], "cell": cell, "box": AABB(Vector3(k) * 0.5 - size * 0.5, size) })
+	for c in solid:
+		if Vector3(c).distance_to(center) <= radius:
+			var box := AABB(Vector3(c) - Vector3(0.5, 0.5, 0.5) + shrink, Vector3.ONE - shrink * 2.0)
+			candidates.append({ "grid": solid[c]["grid"], "cell": c, "box": box })
+	var found: Array[Dictionary] = []
+	for t in candidates:
+		var box: AABB = t["box"]
+		for p in points:
+			if box.intersects_segment(p, p + o) != null:
+				found.append({ "grid": t["grid"], "cell": t["cell"] })
+				break
+	return found
+
+
+# Shows the tiles of these GridMap cells see-through and every other tile normally.
+# A see-through tile is taken out of its GridMap and a transparent copy is put in its place.
+func set_see_through(tiles: Array[Dictionary]) -> void:
+	clear_see_through()
+	for t in tiles:
+		var gm: GridMap = t["grid"]
+		var c: Vector3i = t["cell"]
+		var item := gm.get_cell_item(c)
+		if item == GridMap.INVALID_CELL_ITEM:
+			continue # listed twice, or a bridge or a broken tile
+		var lib := gm.mesh_library
+		var mi := MeshInstance3D.new()
+		mi.mesh = lib.get_item_mesh(item)
+		mi.material_override = _get_ghost_material()
+		add_child(mi)
+		mi.global_transform = gm.global_transform \
+				* Transform3D(gm.get_cell_item_basis(c), gm.map_to_local(c)) \
+				* lib.get_item_mesh_transform(item)
+		_see_through.append({ "grid": gm, "cell": c, "item": item, "ori": gm.get_cell_item_orientation(c), "node": mi })
+		gm.set_cell_item(c, GridMap.INVALID_CELL_ITEM)
+
+
+# Puts every see-through tile back into its GridMap
+func clear_see_through() -> void:
+	for s in _see_through:
+		(s["grid"] as GridMap).set_cell_item(s["cell"], s["item"], s["ori"])
+		(s["node"] as Node).queue_free()
+	_see_through.clear()
+
+
+func _get_ghost_material() -> StandardMaterial3D:
+	if _ghost_material == null:
+		_ghost_material = StandardMaterial3D.new()
+		_ghost_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_ghost_material.albedo_color = see_through_color
+	return _ghost_material
+
+# How many of the points have a tile on the line from the point to point + o
+func hidden_count(points: Array[Vector3], o: Vector3) -> int:
+	var n := 0
+	for p in points:
+		var one: Array[Vector3] = [p]
+		if not tiles_between(one, o).is_empty():
+			n += 1
+	return n

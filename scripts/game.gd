@@ -583,10 +583,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("move_left"):
 		try_move(active, cam.grid_dir(Vector2(-1, 0), g))
 	elif event.is_action_pressed("turn_left"):
-		cam.turn()
+		cam.turn(1)
 		moved = false
 	elif event.is_action_pressed("turn_right"):
-		cam.toggle_height()
+		cam.turn(-1)
 		moved = false
 	elif event.is_action_pressed("toggle_wall_climb"):
 		allow_wall_climb = not allow_wall_climb
@@ -824,7 +824,7 @@ func take_snapshot() -> Dictionary:
 	for p in pieces:
 		ps.append({ "cells": p.cells.duplicate(), "gravity": p.gravity })
 	# The camera view is kept too, so undo does not throw the camera back to its first view
-	return { "pieces": ps, "active": pieces.find(active), "world": world.get_state(), "camera": [cam.yaw, cam.height] }
+	return { "pieces": ps, "active": pieces.find(active), "world": world.get_state(), "camera": cam.frame }
 
 
 # Called on a freshly loaded scene, before refresh_world
@@ -834,8 +834,7 @@ func apply_snapshot(s: Dictionary) -> void:
 		var cs: Array[Vector3i] = []
 		cs.assign(d["cells"])
 		add_piece(cs, d["gravity"])
-	cam.yaw = s["camera"][0]
-	cam.height = s["camera"][1]
+	cam.frame = s["camera"]
 	set_active(pieces[clampi(s["active"], 0, pieces.size() - 1)])
 
 
@@ -892,11 +891,11 @@ func state_text() -> String:
 	for c in p.cells:
 		cs.append(cell_str(c))
 		under.append(item_name(world.item_at(GridMath.face_key(c, p.gravity))))
-	return "nivo: %d/%d\nblok: %s, %s\nispod: %s\ngravitacija: %s, kamera: ugao %d, %s" % [
-		level_index + 1, levels.size(),
-		" ".join(cs), shape,
-		" / ".join(under),
-		dir_name(p.gravity), posmod(cam.yaw, 4), "odozdo" if cam.height == 1 else "odozgo"]
+	return "nivo: %d/%d\nblok: %s, %s\nispod: %s\ngravitacija: %s" % [
+				level_index + 1, levels.size(),
+				" ".join(cs), shape,
+				" / ".join(under),
+				dir_name(p.gravity)]
 
 
 # State plus the whole history, which alone replays the session exactly
