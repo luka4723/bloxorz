@@ -66,12 +66,6 @@ var key_dirs := {}
 var key_piece: Piece
 var key_serial := -1
 
-# Where a piece last climbed onto a wall or down from it:
-# piece -> { "cells", "from", "to" } (cells before the climb, gravity before and after).
-# Rolling back onto those cells puts the piece back on the surface it climbed from,
-# so climbing up and coming back down is undone exactly.
-var climb_origin := {}
-
 var world: World
 @onready var cam: FollowCamera = $Camera
 @onready var pieces_root: Node3D = $Pieces
@@ -107,7 +101,6 @@ func add_piece(cs: Array[Vector3i], g: Vector3i) -> Piece:
 
 func remove_piece(p: Piece) -> void:
 	pieces.erase(p)
-	climb_origin.erase(p)
 	p.queue_free()
 
 
@@ -121,16 +114,6 @@ func set_active(p: Piece) -> void:
 
 
 # Would cells cs overlap any piece other than p
-# Same set of cells, in any order
-func _same_cells(a: Array[Vector3i], b: Array[Vector3i]) -> bool:
-	if a.size() != b.size():
-		return false
-	for c in a:
-		if not b.has(c):
-			return false
-	return true
-
-
 func occupied_by_other(p: Piece, cs: Array[Vector3i]) -> bool:
 	for o in pieces:
 		if o == p:
@@ -146,45 +129,34 @@ func occupied_by_other(p: Piece, cs: Array[Vector3i]) -> bool:
 # Every move is a rotation around the bottom edge toward d.
 # 90 degrees is a normal roll, 180 degrees wraps over a convex edge,
 # and hitting a wall (concave edge) just switches gravity into the wall.
-# Returns false if the piece did not move. climbing is set for the second half of a
-# wall climb, then a refused move only returns false and the caller does the bump.
-func try_move(p: Piece, d: Vector3i, climbing := false) -> bool:
-	if not climbing:
-		log_action(dir_name(d))
+# Returns false if the move was refused.
+func try_move(p: Piece, d: Vector3i) -> bool:
+	log_action(dir_name(d))
 	var up := Vector3(-p.gravity)
 	var axis := up.cross(Vector3(d))
 	var pivot := GridMath.roll_pivot(p.cells, p.gravity, d)
 	var rolled := GridMath.rotate_cells(p.cells, pivot, axis, PI / 2)
 
 	if occupied_by_other(p, rolled):
-		if not climbing:
-			start_bump(p, pivot, axis, d)
+		start_bump(p, pivot, axis, d)
 		return false
 
 	if world.front_blocked(p.cells, d) or world.plate_between(rolled) or world.any_solid(rolled):
 		# Blocked by a wall the piece already touches. If it is big enough the piece
-		# sticks to it and in the same move rolls on along the wall, away from the
-		# surface it came from. If that roll is refused nothing changes.
-		if not climbing and allow_wall_climb and world.supported(p.cells, d):
-			var old_g := p.gravity
-			var old_cells: Array[Vector3i] = p.cells.duplicate()
-			var old_keys := key_dirs.duplicate()
-			climb_origin.erase(p)
+		# sticks to it without moving: it now rests on the wall (its glowing face moves
+		# there) and the next move rolls it along the wall. This is how a piece that
+		# touches two surfaces chooses which one it moves on.
+		if allow_wall_climb and world.supported(p.cells, d):
 			set_gravity(p, d)
-			if try_move(p, -old_g, true):
-				climb_origin[p] = { "cells": old_cells, "from": old_g, "to": d }
-				return true
-			p.gravity = old_g
-			key_dirs = old_keys
-		if not climbing:
-			start_bump(p, pivot, axis, d)
+			on_landed(p)
+			return true
+		start_bump(p, pivot, axis, d)
 		return false
 
 	# The landing cells are free, but the roll itself must not swing through anything
 	# on the way (e.g. a cube above the landing spot that the top of the block would hit)
 	if sweep_hit_angle(p, pivot, axis, 0.0, PI / 2) >= 0.0:
-		if not climbing:
-			start_bump(p, pivot, axis, d)
+		start_bump(p, pivot, axis, d)
 		return false
 
 	if world.supported(rolled, p.gravity):
@@ -330,7 +302,6 @@ func _tipped_hits(t0: Transform3D, pivot: Vector3, axis: Vector3, angle: float, 
 func set_gravity(p: Piece, new_g: Vector3i) -> void:
 	if new_g == p.gravity:
 		return
-	climb_origin.erase(p)
 	if p == key_piece and not key_dirs.is_empty():
 		var ax := Vector3(-p.gravity).cross(Vector3(-new_g))
 		if ax.length() > 0.1:
@@ -360,12 +331,7 @@ func key_dir(action: String) -> Vector3i:
 func start_roll(p: Piece, pivot: Vector3, axis: Vector3, angle: float, new_cells: Array[Vector3i], new_g: Vector3i, then_fall: bool) -> void:
 	# Logic state changes right away, the animation only catches up visually
 	p.cells = new_cells
-	set_gravity(p, new_g) # forgets the climb origin if the surface changed
-	# Rolled back onto the cells it climbed from: it rests on the surface it came from again
-	if not then_fall and climb_origin.has(p):
-		var origin: Dictionary = climb_origin[p]
-		if p.gravity == origin["to"] and _same_cells(p.cells, origin["cells"]):
-			set_gravity(p, origin["from"])
+	set_gravity(p, new_g)
 	var done := func() -> void:
 		if then_fall:
 			start_fall(p)
@@ -552,7 +518,6 @@ func respawn(p: Piece) -> void:
 
 	p.cells = cells
 	p.gravity = world.start_gravity
-	climb_origin.erase(p)
 	key_dirs = {} # a new start, the arrow keys follow the screen again
 	set_active(p)
 

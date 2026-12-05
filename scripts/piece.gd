@@ -6,6 +6,11 @@ extends Node3D
 
 @export var active_material: StandardMaterial3D
 @export var idle_material: StandardMaterial3D
+# The face resting on the surface the piece is stuck to glows, so it is clear which
+# surface it moves on when it touches two. The glow is a little wider than the face,
+# a rim of it shows around the piece even when the face itself is out of sight.
+@export var stick_color := Color(0.3, 1.0, 0.85)
+@export var stick_rim := 0.07
 
 # Part of a bump or squash spent moving into the wall, the rest is coming back
 const BUMP_HIT := 0.35
@@ -36,6 +41,7 @@ var _land_total := 0.0
 var _from_rot := Quaternion.IDENTITY
 var _to_rot := Quaternion.IDENTITY
 var _grow := false # a small cube grows into the full block during the drop
+var _stick: MeshInstance3D
 
 
 # Call before add_child, _ready uses these values
@@ -50,6 +56,32 @@ func _ready() -> void:
 	box.size = Vector3(0.96, 0.96, 0.96) if is_small() else Vector3(0.96, 1.96, 0.96)
 	global_transform = Transform3D(GridMath.basis_for_cells(cells), GridMath.cells_center(cells))
 	set_highlighted(false)
+
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = stick_color
+	_stick = MeshInstance3D.new()
+	_stick.name = "StickFace"
+	_stick.mesh = BoxMesh.new()
+	_stick.material_override = mat
+	_stick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_stick)
+	_update_stick_face()
+
+
+# Puts the glow on the face of the model that points along gravity. During a roll
+# that is whichever face is closest to pointing down, so it changes halfway through.
+func _update_stick_face() -> void:
+	var local_g := global_transform.basis.orthonormalized().inverse() * Vector3(gravity)
+	var axis := local_g.abs().max_axis_index()
+	var n := Vector3.ZERO
+	n[axis] = signf(local_g[axis])
+	var half := half_size()
+	var size := half * 2.0 + Vector3.ONE * stick_rim * 2.0
+	size[axis] = 0.006
+	(_stick.mesh as BoxMesh).size = size
+	# Between the piece (0.48 from its cell center) and the plate (0.5)
+	_stick.position = n * (half[axis] + 0.006)
 
 
 func is_small() -> bool:
@@ -136,6 +168,7 @@ func _start(kind: String, duration: float, on_done: Callable) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_stick_face()
 	match _anim:
 		"":
 			return
