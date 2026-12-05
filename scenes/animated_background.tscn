@@ -1,0 +1,67 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/animated_background.gd" id="1_background"]
+
+[sub_resource type="Gradient" id="Gradient_blue"]
+interpolation_color_space = 1
+colors = PackedColorArray(0.2902, 0.39216, 0.81961, 1, 0.18824, 0.24706, 0.52941, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture_blue"]
+gradient = SubResource("Gradient_blue")
+width = 256
+height = 256
+fill_from = Vector2(0, 0)
+fill_to = Vector2(1, 1)
+
+[sub_resource type="Environment" id="Environment_background"]
+background_mode = 3
+background_canvas_max_layer = -1
+ambient_light_source = 2
+reflected_light_source = 2
+
+[node name="Background" type="CanvasLayer"]
+process_mode = 3
+layer = -1
+script = ExtResource("1_background")
+
+[node name="View" type="SubViewportContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+stretch = true
+
+[node name="Viewport" type="SubViewport" parent="View"]
+handle_input_locally = false
+own_world_3d = true
+gui_disable_input = true
+size = Vector2i(1280, 720)
+msaa_3d = 1
+render_target_update_mode = 4
+
+[node name="Gradient" type="CanvasLayer" parent="View/Viewport"]
+layer = -1
+
+[node name="Fill" type="TextureRect" parent="View/Viewport/Gradient"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTexture_blue")
+expand_mode = 1
+
+[node name="Stage" type="Node3D" parent="View/Viewport"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="View/Viewport/Stage"]
+environment = SubResource("Environment_background")
+
+[node name="Camera" type="Camera3D" parent="View/Viewport/Stage"]
+current = true
+projection = 1
+size = 18.0
+near = 0.1
+far = 80.0
