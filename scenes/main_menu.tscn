@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://dad8qv2dewtrj" path="res://scripts/main_menu.gd" id="1_l6cm7"]
 [ext_resource type="Theme" uid="uid://dp2bumyghthlj" path="res://ui/menu_theme.tres" id="2_ekxnf"]
+[ext_resource type="PackedScene" path="res://scenes/shop_panel.tscn" id="3_shop"]
 
 [node name="MainMenu" type="Control" unique_id=1669752637]
 layout_mode = 3
@@ -35,10 +36,18 @@ custom_minimum_size = Vector2(220, 50)
 layout_mode = 2
 text = "Play"
 
+[node name="ShopButton" type="Button" parent="VBoxContainer"]
+custom_minimum_size = Vector2(220, 50)
+layout_mode = 2
+text = "Shop"
+
 [node name="QuitButton" type="Button" parent="VBoxContainer" unique_id=664725076]
 custom_minimum_size = Vector2(220, 50)
 layout_mode = 2
 text = "Quit"
 
+[node name="ShopPanel" parent="." instance=ExtResource("3_shop")]
+
 [connection signal="pressed" from="VBoxContainer/PlayButton" to="." method="_on_play_button_pressed"]
+[connection signal="pressed" from="VBoxContainer/ShopButton" to="." method="_on_shop_button_pressed"]
 [connection signal="pressed" from="VBoxContainer/QuitButton" to="." method="_on_quit_button_pressed"]

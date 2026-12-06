@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://vhsichnibim3" path="res://scripts/pause_menu.gd" id="1_n87rw"]
 [ext_resource type="Theme" uid="uid://dp2bumyghthlj" path="res://ui/menu_theme.tres" id="2_myx47"]
+[ext_resource type="PackedScene" path="res://scenes/shop_panel.tscn" id="3_shop"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_qc4gk"]
 
@@ -87,8 +88,16 @@ theme_override_styles/hover_pressed = SubResource("StyleBoxEmpty_d2vtm")
 theme_override_styles/focus = SubResource("StyleBoxEmpty_hc24r")
 text = "Retro Mode"
 
+[node name="ShopButton" type="Button" parent="VBoxContainer"]
+custom_minimum_size = Vector2(220, 50)
+layout_mode = 2
+text = "Shop"
+
+[node name="ShopPanel" parent="." instance=ExtResource("3_shop")]
+
 [connection signal="pressed" from="VBoxContainer/ResumeButton" to="." method="_on_resume_button_pressed"]
 [connection signal="pressed" from="VBoxContainer/RestartButton" to="." method="_on_restart_button_pressed"]
 [connection signal="value_changed" from="VBoxContainer/HueSlider" to="." method="_on_hue_slider_value_changed"]
 [connection signal="pressed" from="VBoxContainer/MainMenuButton" to="." method="_on_main_menu_button_pressed"]
+[connection signal="pressed" from="VBoxContainer/ShopButton" to="." method="_on_shop_button_pressed"]
 [connection signal="toggled" from="VBoxContainer/RetroCheckBox" to="." method="_on_retro_check_box_toggled"]

@@ -3,19 +3,23 @@ import logging
 import uuid
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Path, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from . import db, msu
-from .products import PRODUCTS, get_product
+from . import config, db, mock_msu, msu
+from .products import PRODUCTS, get_product, is_unlock
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("payments")
 
 # Najkrace vreme izmedju dva QUERYTRANSACTION poziva za isti order (polling iz igre).
 STATUS_CHECK_INTERVAL_S = 5
+# Koliko stare PENDING ordere entitlements jos proverava kod MSU. Starije smatramo napustenim.
+PENDING_RECHECK_MAX_AGE_S = 3600
+
+PLAYER_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 
 
 @asynccontextmanager
@@ -25,10 +29,13 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Bloxorz payments", lifespan=lifespan)
+if config.MSU_MOCK:
+    log.warning("MSU_MOCK=1: placanja su lazna (app/mock_msu.py)")
+    app.include_router(mock_msu.router)
 
 
 class OrderCreate(BaseModel):
-    playerId: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    playerId: str = Field(pattern=PLAYER_ID_PATTERN)
     productId: str
 
 
@@ -64,6 +71,8 @@ def create_order(body: OrderCreate):
     product = get_product(body.productId)
     if not product:
         raise HTTPException(404, "Nepoznat proizvod")
+    if is_unlock(body.productId) and body.productId in db.paid_product_ids(body.playerId):
+        raise HTTPException(409, "Vec kupljeno")
 
     order_id = uuid.uuid4().hex  # = MERCHANTPAYMENTID, 32 znaka
     db.create_order(order_id, body.playerId, body.productId, product["price"], product["currency"])
@@ -87,6 +96,20 @@ def get_order(order_id: str):
     if order["status"] == "PENDING" and db.claim_status_check(order_id, STATUS_CHECK_INTERVAL_S):
         order = _confirm_with_msu(order)
     return _order_view(order)
+
+
+@app.get("/api/players/{player_id}/entitlements")
+def get_entitlements(player_id: str = Path(pattern=PLAYER_ID_PATTERN)):
+    """Trajna otkljucavanja koja je igrac platio.
+
+    Pre odgovora proverava i skorasnje PENDING ordere, da bi kupovina bila vidljiva
+    i ako je igra bila ugasena dok je igrac placao.
+    """
+    for order in db.recent_pending_orders(player_id, PENDING_RECHECK_MAX_AGE_S):
+        if is_unlock(order["product_id"]) and db.claim_status_check(order["id"], STATUS_CHECK_INTERVAL_S):
+            _confirm_with_msu(order)
+    owned = [pid for pid in db.paid_product_ids(player_id) if is_unlock(pid)]
+    return {"playerId": player_id, "owned": owned}
 
 
 # ---------- RETURNURL: ovde MSU vraca browser igraca ----------

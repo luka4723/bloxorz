@@ -25,9 +25,11 @@ var level_hue := 0.0:
 
 
 func _apply() -> void:
-	var total := fposmod(hue + level_hue, 1.0)
-	 # Retro Mode has its own fixed look, without any palette
-	if Skins.retro:
+	# The player's own color choice is paid (see Shop), the level palettes are not
+	var own := hue if Shop.owns(Shop.COLORS) else 0.0
+	var total := fposmod(own + level_hue, 1.0)
+	# Retro Mode has its own fixed look, without any palette
+	if Skins.active():
 		total = 0.0
 	$Rect.material.set_shader_parameter("hue_shift", total)
 	# Nothing to shift, skip the extra pass
@@ -35,6 +37,8 @@ func _apply() -> void:
 
 
 func _ready() -> void:
+	# A purchase can turn the player's colors or Retro Mode on
+	Shop.owned_changed.connect(_apply)
 	var cfg := ConfigFile.new()
 	cfg.load(SAVE_PATH) # a missing file is fine, the default below is used
 	hue = cfg.get_value("colors", "hue", 0.0)

@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation
 
 import httpx
 
-from . import config
+from . import config, mock_msu
 
 log = logging.getLogger("msu")
 
@@ -44,6 +44,8 @@ def msu_call(params: dict[str, str]) -> dict:
 
 
 def create_session_token(order: dict) -> str:
+    if config.MSU_MOCK:
+        return mock_msu.create_session(order)
     data = msu_call({
         "ACTION": "SESSIONTOKEN",
         "SESSIONTYPE": "PAYMENTSESSION",
@@ -61,11 +63,15 @@ def create_session_token(order: dict) -> str:
 
 
 def payment_url(session_token: str) -> str:
+    if config.MSU_MOCK:
+        return mock_msu.payment_url(session_token)
     return config.MSU_PAYMENT_PAGE.rstrip("/") + "/" + session_token
 
 
 def query_transactions(merchant_payment_id: str) -> list[dict]:
     """Transakcije za order. Prazna lista znaci 'jos nista potvrdjeno'."""
+    if config.MSU_MOCK:
+        return mock_msu.query(merchant_payment_id)
     data = msu_call({"ACTION": "QUERYTRANSACTION", "MERCHANTPAYMENTID": merchant_payment_id})
     if data.get("responseCode") != "00":
         return []

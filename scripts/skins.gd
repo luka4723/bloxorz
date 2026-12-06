@@ -24,6 +24,11 @@ func set_retro(on: bool) -> void:
 	cfg.save(SAVE_PATH)
 
 
+# Retro Mode is paid (see Shop): the choice counts only once it is bought
+func active() -> bool:
+	return retro and Shop.owns(Shop.RETRO)
+
+
 # The skin in use, null for the default look
 func current() -> GameSkin:
-	return RETRO if retro else null
+	return RETRO if active() else null

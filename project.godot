@@ -17,6 +17,7 @@ config/icon="res://icon.svg"
 
 [autoload]
 
+Shop="*res://scripts/shop.gd"
 AnimatedBackground="*res://scenes/animated_background.tscn"
 ColorFilter="*uid://dg5n85sm0oai2"
 SaveGame="*uid://ciyekqxxdum1o"
