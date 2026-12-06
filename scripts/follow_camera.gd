@@ -14,8 +14,14 @@ extends Camera3D
 @export var smoothing := 6.0
 # How fast the view turns, larger is faster
 @export var turn_speed := 7.0
+# A 90 degree turn takes TURN_TIME / turn_speed seconds (half a second by default), longer
+# turns a bit longer. It speeds up and slows down smoothly (see _turn_toward)
+const TURN_TIME := 3.5
 # The piece counts as visible when at least this part of its sample points can be seen
 @export_range(0.0, 1.0) var min_visible := 0.5
+# Moves the target away from the middle of the screen, as a part of the screen width
+# and height (x to the right, y up). Used by the end screen.
+var screen_shift := Vector2.ZERO
 
 var target: Piece
 # Set by the game
@@ -30,6 +36,18 @@ var _shown := Quaternion.IDENTITY
 var _focus := Vector3.ZERO
 var _transition_offset := Vector3.ZERO
 var _last_gravity := Vector3i.ZERO
+# While set, the view turns together with the target (see turn_with_target):
+# shown view = target rotation * _turn_lock
+var _turn_locked := false
+var _turn_lock := Quaternion.IDENTITY
+# The turn of the shown view in progress, see _turn_toward
+var _turn_from := Quaternion.IDENTITY
+var _turn_to := Quaternion.IDENTITY
+var _turn_time := 0.0
+var _turn_duration := 0.0
+# While set, the view stays on _hold_point instead of following the target (see hold_focus)
+var _holding := false
+var _hold_point := Vector3.ZERO
 
 # Piece and cells of the last visibility check, and the view the see-through was made for
 var _checked_target: Piece
@@ -55,14 +73,28 @@ func _process(delta: float) -> void:
 		if moved or frame != _see_through_frame:
 			_see_through_frame = frame
 			_update_see_through()
-	_shown = _shown.slerp(frame.get_rotation_quaternion(), 1.0 - exp(-turn_speed * delta))
+	if _turn_locked:
+		_shown = (target.global_basis.get_rotation_quaternion() * _turn_lock).normalized()
+		_stop_turn()
+		if not target.is_transitioning():
+			_turn_locked = false
+	else:
+		_turn_toward(frame.get_rotation_quaternion(), delta)
 	var k := 1.0 - exp(-smoothing * delta)
-	if target.is_transitioning():
+	if _holding:
+		_focus = _focus.lerp(_hold_point, k)
+	elif target.is_transitioning():
 		_transition_offset *= 1.0 - k
 		_focus = target.global_position + _transition_offset
 	else:
-		_focus = _focus.lerp(target.global_position, k)
+		# Not the leaning of a bump or a squash, the camera would shake along with it
+		_focus = _focus.lerp(target.rest_position(), k)
 	global_transform = _transform_at(_focus, _shown)
+	if screen_shift != Vector2.ZERO:
+		# size is the visible height (keep_aspect is KEEP_HEIGHT)
+		var view := get_viewport().get_visible_rect().size
+		var shift := screen_shift * Vector2(size * view.x / view.y, size)
+		global_transform = global_transform.translated_local(Vector3(-shift.x, -shift.y, 0.0))
 
 
 func follow_transition() -> void:
@@ -75,16 +107,25 @@ func finish_transition() -> void:
 	global_transform = _transform_at(_focus, _shown)
 
 
-# Jumps straight to the target, used when the level starts
-func snap_to_target() -> void:
+# The view stays on point while the target moves, used for the hop between levels where the
+# block comes back down on the same spot. Lasts until the scene is reloaded.
+func hold_focus(point: Vector3) -> void:
+	_holding = true
+	_hold_point = point
+
+
+# Jumps straight to the target, used when the level starts. start_view is false when the view
+# was restored by undo (see Game.apply_snapshot), it already is the one the player had
+func snap_to_target(start_view := true) -> void:
 	if not is_instance_valid(target):
 		return
 	_last_gravity = target.gravity
 	_fit_gravity(target.gravity)
 	# The level can start from another side, as if Q was pressed that many times
-	if world != null and world.start_view_turns != 0:
+	if start_view and world != null and world.start_view_turns != 0:
 		frame = _snapped(Basis(frame.y, PI / 2 * world.start_view_turns) * frame)
 	_shown = frame.get_rotation_quaternion()
+	_stop_turn()
 	_focus = target.global_position
 	global_transform = _transform_at(_focus, _shown)
 
@@ -101,9 +142,61 @@ func turn_at_once(r: Basis, pivot: Vector3) -> void:
 	_focus = pivot + r * (_focus - pivot)
 	frame = _snapped(r * frame)
 	_shown = (r.get_rotation_quaternion() * _shown).normalized()
+	_turn_from = (r.get_rotation_quaternion() * _turn_from).normalized()
+	_turn_to = (r.get_rotation_quaternion() * _turn_to).normalized()
 	# Right now, not in the next _process: the piece has already turned, and a frame
 	# drawn in between would show it turned on screen for a moment
 	global_transform = _transform_at(_focus, _shown)
+
+
+# Basis the camera will have once it has turned to frame (it may still be turning)
+func target_basis() -> Basis:
+	return _transform_at(Vector3.ZERO, frame.get_rotation_quaternion()).basis
+
+
+# From now until the target's transition ends the view turns together with the target,
+# as if the camera was fixed to it: on screen the target keeps its pose while the world
+# and the light turn around it. Returns the rotation the target has to make for the view
+# to end up in to_frame (used by the jump out of a beaten level).
+func turn_with_target(to_frame: Basis) -> Basis:
+	frame = to_frame
+	_turn_lock = target.global_basis.get_rotation_quaternion().inverse() * _shown
+	_turn_locked = true
+	return Basis((to_frame.get_rotation_quaternion() * _shown.inverse()).normalized())
+
+
+# The view a new camera picks at the start of a level with start gravity g and
+# World.start_view_turns view_turns, the same as snap_to_target
+static func start_frame(g: Vector3i, view_turns: int) -> Basis:
+	var f := _fitted(Basis.IDENTITY, g)
+	if view_turns != 0:
+		f = _snapped(Basis(f.y, PI / 2 * view_turns) * f)
+	return f
+
+
+# Turns the shown view toward q. Each turn starts and ends with zero speed (smootherstep), so
+# a turn that starts right after a roll (to see the piece behind a wall, or for a new gravity)
+# doesn't jerk the camera. When q changes in the middle of a turn a new one starts from here.
+func _turn_toward(q: Quaternion, delta: float) -> void:
+	if not q.is_equal_approx(_turn_to):
+		_turn_from = _shown
+		_turn_to = q
+		_turn_time = 0.0
+		_turn_duration = TURN_TIME / turn_speed * sqrt(_shown.angle_to(q) / (PI / 2))
+	if _turn_time >= _turn_duration:
+		_shown = _turn_to
+		return
+	_turn_time = minf(_turn_time + delta, _turn_duration)
+	var u := _turn_time / _turn_duration
+	_shown = _turn_from.slerp(_turn_to, u * u * u * (u * (u * 6.0 - 15.0) + 10.0))
+
+
+# Ends the turn in progress where the view is now
+func _stop_turn() -> void:
+	_turn_from = _shown
+	_turn_to = _shown
+	_turn_time = 0.0
+	_turn_duration = 0.0
 
 
 # Turns the view 90 degrees around the piece, dir is 1 or -1
@@ -115,20 +208,25 @@ func turn(dir := 1) -> void:
 # It turns around the edge between the old and the new floor, as if the world
 # rolled together with the piece.
 func _fit_gravity(g: Vector3i) -> void:
+	frame = _fitted(frame, g)
+
+
+# The view f turned for gravity g, see _fit_gravity
+static func _fitted(f: Basis, g: Vector3i) -> Basis:
 	var up := Vector3(-g)
-	if frame.y.is_equal_approx(up):
-		return
+	if f.y.is_equal_approx(up):
+		return f
 	var r: Basis
-	if frame.y.dot(up) < -0.5:
+	if f.y.dot(up) < -0.5:
 		# Upside down: flip over the camera's right axis
-		r = Basis(frame.x, PI)
+		r = Basis(f.x, PI)
 	else:
-		r = Basis(frame.y.cross(up).normalized(), PI / 2)
-	frame = _snapped(r * frame)
+		r = Basis(f.y.cross(up).normalized(), PI / 2)
+	return _snapped(r * f)
 
 
 # Rounds every axis to the grid, so small errors never add up
-func _snapped(b: Basis) -> Basis:
+static func _snapped(b: Basis) -> Basis:
 	return Basis(b.x.round(), b.y.round(), b.z.round())
 
 

@@ -87,12 +87,13 @@ func _read_grid(gm: GridMap) -> void:
 					if not faces.has(dk):
 						faces[dk] = { "item": item, "grid": gm, "cell": c }
 			Tiles.START_CUBE, Tiles.GOAL_CUBE:
-				# A full cube like Tiles.CUBE, but its top face (+Y) is the start or the goal.
-				# The rotation in the GridMap is ignored on purpose: a cube looks the same
-				# in every rotation, so a rotated one would hide where the special face is.
-				# For a start or goal on a wall or a ceiling use the plate versions.
+				# A full cube like Tiles.CUBE, but one face is the start or the goal.
+				# The start is always its top face (+Y), the rotation in the GridMap is ignored.
+				# The goal is the top face of the cube turned with its rotation in the GridMap,
+				# so a goal cube can also have the goal under it or on a side. Its goal frame
+				# turns along, so it always shows which face is the goal.
 				solid[c] = { "item": Tiles.CUBE, "grid": gm }
-				var top := Vector3i.UP
+				var top := Vector3i.UP if item == Tiles.START_CUBE else Vector3i((ob * Vector3.UP).round())
 				var special := Tiles.START if item == Tiles.START_CUBE else Tiles.GOAL
 				for d in GridMath.DIRS:
 					var dk := GridMath.face_key(c, d)
@@ -146,6 +147,21 @@ func _read_grid(gm: GridMap) -> void:
 						g["targets"]["B"] = [c, n]
 				if item in [Tiles.SOFT, Tiles.HEAVY, Tiles.SIGNAL, Tiles.SPLIT]:
 					_add_base_plate(c, ob)
+
+
+# Start gravity of a level that is instantiated but not added to the game, found the
+# same way _read_grid finds it (the game turns toward the next level during the jump)
+static func start_gravity_of(level: World) -> Vector3i:
+	var g := Vector3i(0, -1, 0)
+	for gm: GridMap in level.find_children("*", "GridMap"):
+		for c in gm.get_used_cells():
+			var item := gm.get_cell_item(c)
+			if item == Tiles.START_CUBE:
+				g = -Vector3i.UP
+			elif item == Tiles.START:
+				var ob := gm.get_basis_with_orthogonal_index(gm.get_cell_item_orientation(c))
+				g = Vector3i((ob * Vector3.DOWN).round())
+	return g
 
 
 func _add_base_plate(c: Vector3i, ob: Basis) -> void:
@@ -715,29 +731,18 @@ func _place_mover_at(center: Vector3, m: Dictionary) -> void:
 	
 # ---------------------------------------------------------------- see-through
 
+# Items whose faces are not tested one by one, the whole cube is one box (see _tile_boxes)
+const WHOLE_CUBE_ITEMS := [Tiles.CUBE, Tiles.FRAGILE_CUBE, Tiles.LIFT_BASE, Tiles.MOVER_CUBE]
+# Only boxes this close to the line of sight from the first point are tested. The other
+# points are at most about 1.6 from the first one and a box reaches at most 0.87 from
+# its middle, so a box farther away can't be on the line from any of them.
+const SIGHT_RADIUS := 3.0
+
 # GridMap cells with a tile on a line from one of the points to that point + o
 # (o points to the camera), so the tiles that hide those points
 func tiles_between(points: Array[Vector3], o: Vector3) -> Array[Dictionary]:
-	var center := points[0]
-	var radius := o.length() + 2.0
-	var shrink := Vector3(0.005, 0.005, 0.005)
-	var candidates: Array[Dictionary] = []
-	for k in faces:
-		var f: Dictionary = faces[k]
-		if f["item"] in [Tiles.CUBE, Tiles.FRAGILE_CUBE, Tiles.LIFT_BASE, Tiles.MOVER_CUBE]:
-			continue # cubes are added as whole boxes below
-		if (Vector3(k) * 0.5).distance_to(center) > radius:
-			continue
-		var cell: Vector3i = f["cell"]
-		var n := Vector3(k - cell * 2)
-		var size := Vector3(0.98, 0.98, 0.98) - n.abs() * 0.96
-		candidates.append({ "grid": f["grid"], "cell": cell, "box": AABB(Vector3(k) * 0.5 - size * 0.5, size) })
-	for c in solid:
-		if Vector3(c).distance_to(center) <= radius:
-			var box := AABB(Vector3(c) - Vector3(0.5, 0.5, 0.5) + shrink, Vector3.ONE - shrink * 2.0)
-			candidates.append({ "grid": solid[c]["grid"], "cell": c, "box": box })
 	var found: Array[Dictionary] = []
-	for t in candidates:
+	for t in _boxes_near_sight(_tile_boxes(), points[0], o):
 		var box: AABB = t["box"]
 		for p in points:
 			if box.intersects_segment(p, p + o) != null:
@@ -746,11 +751,57 @@ func tiles_between(points: Array[Vector3], o: Vector3) -> Array[Dictionary]:
 	return found
 
 
+# Every tile as a box with its GridMap cell: a plate is a thin box, a cube a whole one
+func _tile_boxes() -> Array[Dictionary]:
+	var shrink := Vector3(0.005, 0.005, 0.005)
+	var boxes: Array[Dictionary] = []
+	for k in faces:
+		var f: Dictionary = faces[k]
+		if f["item"] in WHOLE_CUBE_ITEMS:
+			continue # cubes are added as whole boxes below
+		var cell: Vector3i = f["cell"]
+		var n := Vector3(k - cell * 2)
+		var size := Vector3(0.98, 0.98, 0.98) - n.abs() * 0.96
+		boxes.append({ "grid": f["grid"], "cell": cell, "box": AABB(Vector3(k) * 0.5 - size * 0.5, size) })
+	for c in solid:
+		var box := AABB(Vector3(c) - Vector3(0.5, 0.5, 0.5) + shrink, Vector3.ONE - shrink * 2.0)
+		boxes.append({ "grid": solid[c]["grid"], "cell": c, "box": box })
+	return boxes
+
+
+# The boxes whose middle is within SIGHT_RADIUS of the line from center to center + o
+func _boxes_near_sight(boxes: Array[Dictionary], center: Vector3, o: Vector3) -> Array[Dictionary]:
+	var near: Array[Dictionary] = []
+	var length_sq := o.length_squared()
+	for t in boxes:
+		var m := (t["box"] as AABB).get_center()
+		var along := clampf((m - center).dot(o) / length_sq, 0.0, 1.0)
+		if m.distance_to(center + o * along) <= SIGHT_RADIUS:
+			near.append(t)
+	return near
+
+
 # Shows the tiles of these GridMap cells see-through and every other tile normally.
 # A see-through tile is taken out of its GridMap and a transparent copy is put in its place.
+# Tiles that stay see-through are left as they are, so a GridMap is only rebuilt when
+# one of its tiles really changes.
 func set_see_through(tiles: Array[Dictionary]) -> void:
-	clear_see_through()
+	var wanted := {}
 	for t in tiles:
+		wanted[[t["grid"], t["cell"]]] = true
+	var kept: Array[Dictionary] = []
+	for s in _see_through:
+		var key := [s["grid"], s["cell"]]
+		if wanted.has(key):
+			wanted.erase(key) # already see-through
+			kept.append(s)
+		else:
+			(s["grid"] as GridMap).set_cell_item(s["cell"], s["item"], s["ori"])
+			(s["node"] as Node).queue_free()
+	_see_through = kept
+	for t in tiles:
+		if not wanted.has([t["grid"], t["cell"]]):
+			continue # kept from before
 		var gm: GridMap = t["grid"]
 		var c: Vector3i = t["cell"]
 		var item := gm.get_cell_item(c)
@@ -776,6 +827,35 @@ func clear_see_through() -> void:
 	_see_through.clear()
 
 
+# The see-through copies use a transparent material. The first time it is drawn the renderer
+# has to compile its shaders, which can stop the game for a moment (slow on D3D12), right when
+# the player walks behind a wall. So it is drawn while the level loads instead: a copy of every
+# tile mesh of this level with that material, far too small to be seen, for a couple of frames
+# at point (in view).
+func warm_up_see_through(point: Vector3) -> void:
+	var copies: Array[MeshInstance3D] = []
+	var seen := {}
+	for gm: GridMap in find_children("*", "GridMap"):
+		var lib := gm.mesh_library
+		if lib == null:
+			continue
+		for c in gm.get_used_cells():
+			var mesh := lib.get_item_mesh(gm.get_cell_item(c))
+			if mesh == null or seen.has(mesh):
+				continue
+			seen[mesh] = true
+			var mi := MeshInstance3D.new()
+			mi.mesh = mesh
+			mi.material_override = _get_ghost_material()
+			add_child(mi)
+			mi.global_transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.001), point)
+			copies.append(mi)
+	for i in 2:
+		await get_tree().process_frame
+	for mi in copies:
+		mi.queue_free()
+
+
 func _get_ghost_material() -> StandardMaterial3D:
 	if _ghost_material == null:
 		_ghost_material = StandardMaterial3D.new()
@@ -785,9 +865,11 @@ func _get_ghost_material() -> StandardMaterial3D:
 
 # How many of the points have a tile on the line from the point to point + o
 func hidden_count(points: Array[Vector3], o: Vector3) -> int:
+	var near := _boxes_near_sight(_tile_boxes(), points[0], o)
 	var n := 0
 	for p in points:
-		var one: Array[Vector3] = [p]
-		if not tiles_between(one, o).is_empty():
-			n += 1
+		for t in near:
+			if (t["box"] as AABB).intersects_segment(p, p + o) != null:
+				n += 1
+				break
 	return n

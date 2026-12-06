@@ -3,10 +3,12 @@
 [ext_resource type="Script" uid="uid://skcl4eefks7o" path="res://scripts/piece.gd" id="1_gebih"]
 [ext_resource type="ArrayMesh" path="res://assets/models/baked/player.res" id="2_model"]
 [ext_resource type="Material" uid="uid://dcfwne4t80x7x" path="res://assets/models/baked/player_idle.tres" id="3_idle"]
+[ext_resource type="Texture2D" uid="uid://cba2f4xqysmhn" path="res://assets/textures/piece_rust_verna.png" id="4_rust"]
 
 [node name="Piece" type="Node3D" unique_id=1119748993]
 script = ExtResource("1_gebih")
 idle_material = ExtResource("3_idle")
+piece_texture = ExtResource("4_rust")
 
 [node name="Model" type="MeshInstance3D" parent="." unique_id=583676636]
 layers = 2

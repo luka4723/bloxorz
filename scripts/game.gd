@@ -44,10 +44,71 @@ const RESPAWN_TIME := 0.9
 const VOID_LIGHT_SHARPNESS := 4.0 # the lights dim along with the fall instead of only at its end
 const RESPAWN_HEIGHT := 40.0 # minimum clearance, extended for tall or wide levels
 
+# Beating a level: the block crouches and shoots up out of the level, then the next
+# level is loaded and the block comes down onto its start
+const WIN_PAUSE := 0.3        # a moment on the goal first, so the camera can finish turning to it
+const LAUNCH_CROUCH := 0.3    # crouch before the jump, it sinks slowly and springs back fast
+const LAUNCH_SQUASH := 0.35   # how much shorter the block gets in the crouch
+const LAUNCH_STRETCH := 0.15  # how much longer it gets as it takes off, 0 for none
+const LAUNCH_TIME := 0.6      # flight out of the level
+const LAUNCH_MARGIN := 1.1    # the level is out of view a little before the flight ends
+const ARRIVE_TIME := 0.9      # coming down onto the start of the next level
+const ARRIVE_SQUASH := 0.12   # small squash when it lands there
+const ARRIVE_SQUASH_TIME := 0.18
+
+# The usual way to the next level: the block hops up and falls back onto the same spot while
+# the level slides out to the left of the screen and the next one comes in from the right
+# under it (see _hop). The next level starts the same as when it is started on its own.
+# The hop is a throw with constant gravity, it is made longer (and so higher) until no tile
+# of either level passes through the block. When even the longest hop does not fit the high
+# jump above is used instead.
+const HOP_GRAVITY := 30.0     # units per second squared
+const HOP_MIN_TIME := 1.2     # shortest hop, HOP_GRAVITY * time^2 / 8 = 5.4 units high
+const HOP_MAX_TIME := 2.0     # longest hop, 15 units high
+const HOP_TIME_STEP := 0.05   # the hop is tried this much longer each time
+const HOP_SLIDE_FROM := 0.12  # part of the hop in which the levels slide, they stand still
+const HOP_SLIDE_TO := 0.88    # at the take off and the landing so the block is never touched there
+const HOP_STRETCH := 0.12
+const HOP_SAMPLES := 96       # steps of the hop checked for tiles passing through the block
+const HOP_GAP := 1.0          # at least this much space between the two levels while they slide
+# When the next level starts in another view than the current one (see _hop) this level
+# slides out first, speeding up, then the view turns to the next level's start while neither
+# level is on screen, then the next level slides in, slowing down
+const HOP_SEQ_OUT_FROM := 0.06
+const HOP_SEQ_OUT_TO := 0.42
+const HOP_TURN_FROM := 0.42
+const HOP_TURN_TO := 0.58
+const HOP_SEQ_IN_FROM := 0.58
+const HOP_SEQ_IN_TO := 0.94
+const HOP_CAMERA_FREE := 5.5   # the camera follows a hop only above this height, so the block stays on screen
+
+# Beating the last level: a bigger jump out of the screen, then the level select slides up
+# over the empty view (see _final_flight)
+const FINAL_CROUCH := 0.45
+const FINAL_SQUASH := 0.45
+const FINAL_STRETCH := 0.25
+const FINAL_LAUNCH_TIME := 1.2
+const FINAL_MARGIN := 1.3
+const LEVEL_SELECT := "res://scenes/level_select.tscn"
+const MENU_SLIDE_DELAY := 0.5 # seconds after the jump starts, the block is out of view by then
+const MENU_SLIDE_TIME := 0.7
+
+# Frames longer than this are reported in debug builds, see _process (not the first few, the
+# level is still loading then)
+const HITCH_REPORT_TIME := 0.1
+var _frames_since_load := 0
+
 # Moving platforms and lifts (see World movers)
 const MOVER_STEP_TIME := 0.45 # time to move one cell
 const MOVER_PAUSE := 0.2      # wait between two cells
 const MOVER_END_PAUSE := 0.8  # wait at each end of the path
+# Movement keys and the screen direction each one rolls toward (x = right, y = up)
+const MOVE_KEYS := {
+	"move_forward": Vector2(0, 1),
+	"move_back": Vector2(0, -1),
+	"move_right": Vector2(1, 0),
+	"move_left": Vector2(-1, 0),
+}
 
 # Toggle the two sticking rules to compare how they feel
 @export var allow_wall_climb := true # rolling into a wall sticks the block to it
@@ -57,6 +118,13 @@ const MOVER_END_PAUSE := 0.8  # wait at each end of the path
 @export var levels: Array[PackedScene] = []
 # Index into levels, static so it survives the scene reload
 static var level_index := 0
+# Set when a win loads the next level, the new scene then brings the block down onto the start.
+# Static so it survives the scene reload
+static var arriving := false
+# Pose of the block at the end of the jump, the next level starts it in the same pose
+static var arrive_basis := Basis()
+# Set together with arriving when the block came by the hop, it already stands on the start then
+static var arrive_by_hop := false
 
 var pieces: Array[Piece] = []
 var active: Piece
@@ -87,14 +155,20 @@ func _ready() -> void:
 	for l in find_children("*", "Light3D", true, false):
 		if not pieces_root.is_ancestor_of(l):
 			_light_energy[l] = (l as Light3D).light_energy
-	if pending_restore.is_empty():
-		set_active(add_piece(world.start_cells, world.start_gravity))
-	else:
+	var restoring := not pending_restore.is_empty()
+	if restoring:
 		apply_snapshot(pending_restore)
 		pending_restore = {}
+	else:
+		set_active(add_piece(world.start_cells, world.start_gravity))
 	refresh_world()
 	world.bridges_ready = true
-	cam.snap_to_target()
+	# Undo restores the view the player had, the level's start turn must not be added to it
+	cam.snap_to_target(not restoring)
+	world.warm_up_see_through(active.global_position)
+	if arriving:
+		arriving = false
+		_arrive(active)
 
 
 # ---------------------------------------------------------------- pieces
@@ -389,7 +463,7 @@ func on_landed(p: Piece) -> void:
 			start_fall(p)
 			return
 		if item == Tiles.GOAL:
-			win()
+			win(p)
 			return
 		if item == Tiles.SPLIT and split(p, k):
 			refresh_world()
@@ -450,11 +524,279 @@ func refresh_world() -> void:
 	update_hud()
 
 
-func win() -> void:
+func win(p: Piece) -> void:
 	game_over = true
 	SaveGame.complete_level(level_index)
+	RunStats.level_beaten(level_index)
 	won.emit()
-	get_tree().create_timer(1.2).timeout.connect(next_level)
+	var next := _final_flight if level_index == levels.size() - 1 else _launch
+	get_tree().create_timer(WIN_PAUSE, false).timeout.connect(next.bind(p))
+
+
+# The block crouches and shoots up out of the level, the camera flies along with it.
+# On the way the block and the camera turn together to the view the next level starts
+# with, so when the next level is loaded (once this one is out of view) the block and
+# the light on it look exactly the same. There _arrive brings the block down.
+func _launch(p: Piece) -> void:
+	if not is_instance_valid(p):
+		return
+	var up := Vector3(-p.gravity)
+	# The start of the next level, read without adding it to the game
+	var next_gravity := Vector3i(0, -1, 0)
+	var next_turns := 0
+	var next_world := levels[(level_index + 1) % levels.size()].instantiate() as World
+	if next_world != null:
+		next_gravity = World.start_gravity_of(next_world)
+		next_turns = next_world.start_view_turns
+	var load_next := func() -> void:
+		arrive_basis = p.global_basis
+		arriving = true
+		next_level()
+	var fly := func() -> void:
+		if next_world != null and _hop(p, next_world):
+			return
+		var to_next := cam.turn_with_target(FollowCamera.start_frame(next_gravity, next_turns))
+		# Measured for the view the camera ends up in
+		var distance := _transition_clearance(p.global_position, up, cam.target_basis(), 0.0)
+		p.play_launch(up, distance * LAUNCH_MARGIN, LAUNCH_TIME, load_next, to_next * p.global_basis, LAUNCH_STRETCH)
+		cam.follow_transition()
+	p.play_crouch(p.global_position - up * _half_extent(p, up), -up, LAUNCH_SQUASH, LAUNCH_CROUCH, fly)
+
+
+# The hop to the next level (see HOP_GRAVITY). next is the next level, instantiated but not
+# added yet. While the block is in the air this level slides out to the left of the screen and
+# the next one comes in from the right, so its start ends up under the block. When the block
+# lands the scene is reloaded with the next level, which then looks exactly the same, and the
+# level is the same as when it is started on its own (its start view, gravity and pose).
+# If the next level starts in the view the camera has now, both slide together like on a belt.
+# Otherwise this level slides out first, then both levels are hidden and the view turns to the
+# next level's start together with the block, so on screen nothing turns and the block keeps
+# its pose and texture, only the light on it changes smoothly. Then the next level slides in
+# from the right of its own view. Only the block's pose differs from a level started on its
+# own, which only matters for the look of the texture.
+# The hop is made long enough that no tile of this level (in its gravity) or of the next level
+# (in its gravity) passes through the block. Returns false (and frees next) when no hop fits,
+# then the caller does the high jump.
+func _hop(p: Piece, next: World) -> bool:
+	next.visible = false
+	add_child(next) # its _ready reads the GridMaps, the tiles are needed for the checks below
+	var up := Vector3(-p.gravity)
+	var view := cam.global_basis
+	# Right on screen, along the floor. Not a grid direction, the levels are only moved nodes
+	var dir := (view.x - up * view.x.dot(up)).normalized()
+	var center := GridMath.cells_center(p.cells)
+	var start := GridMath.cells_center(next.start_cells)
+	var base := center - start # where the next level ends up
+
+	# The start of the next level, the same as snap_to_target and add_piece make it
+	var frame_next := FollowCamera.start_frame(next.start_gravity, next.start_view_turns)
+	var belt := frame_next.is_equal_approx(cam.frame)
+	var up_next := Vector3(-next.start_gravity)
+	var view_next := cam._transform_at(Vector3.ZERO, frame_next.get_rotation_quaternion()).basis
+	var dir_next := (view_next.x - up_next * view_next.x.dot(up_next)).normalized()
+	var turn := frame_next * cam.frame.inverse() # the block turns with the view, see above
+	var basis_next := turn * p.global_basis
+	# Parts of the hop in which the levels slide, and how (see _hop_ease)
+	var out_slide := Vector3(HOP_SLIDE_FROM, HOP_SLIDE_TO, 0)
+	var in_slide := Vector3(HOP_SLIDE_FROM, HOP_SLIDE_TO, 0)
+	if not belt:
+		out_slide = Vector3(HOP_SEQ_OUT_FROM, HOP_SEQ_OUT_TO, 1)
+		in_slide = Vector3(HOP_SEQ_IN_FROM, HOP_SEQ_IN_TO, 2)
+	var half := _world_half(p, p.global_basis)
+	var half_next := _world_half(p, basis_next)
+
+	var old_boxes := world.obstacle_boxes(Vector3.ZERO, INF)
+	var new_boxes: Array[AABB] = []
+	for b in next.obstacle_boxes(Vector3.ZERO, INF):
+		new_boxes.append(AABB(b.position + base, b.size))
+	var old_slab := _in_slab(old_boxes, _span(AABB(center - half, half * 2.0), up.cross(dir)), up.cross(dir))
+	var new_slab := _in_slab(new_boxes, _span(AABB(center - half_next, half_next * 2.0), up_next.cross(dir_next)), up_next.cross(dir_next))
+
+	# How far they slide: this level has to leave the view, the next one has to start out of its
+	# view. On the belt both slide the same distance and never overlap
+	var slide_out := _transition_clearance(center, dir, view, 0.0)
+	var slide_in := _transition_clearance(start, -dir_next, view_next, 0.0, next)
+	if belt:
+		var old_front := -INF
+		for b in old_boxes:
+			old_front = maxf(old_front, _span(b, dir).y)
+		var new_back := INF
+		for b in new_boxes:
+			new_back = minf(new_back, _span(b, dir).x)
+		slide_out = maxf(maxf(slide_out, slide_in), old_front - new_back + HOP_GAP)
+		slide_in = slide_out
+
+	# The shortest hop that clears every tile, longer hops go higher. Each level only counts
+	# while it is shown: without the belt this one until the turn and the next one after it
+	var duration := HOP_MIN_TIME
+	while _hop_hits(duration, center, up, half, old_slab, Vector3.ZERO, -dir * slide_out, out_slide, 0.0, 1.0 if belt else HOP_TURN_FROM) \
+			or _hop_hits(duration, center, up_next, half_next, new_slab, dir_next * slide_in, Vector3.ZERO, in_slide, 0.0 if belt else HOP_TURN_TO, 1.0):
+		duration += HOP_TIME_STEP
+		if duration > HOP_MAX_TIME + 0.001:
+			next.queue_free()
+			return false
+
+	var nothing_held: Array[Vector3i] = []
+	next.update_bridges(nothing_held) # bridges as the level starts, like refresh_world with nothing held
+	next.position = base + dir_next * slide_in
+	next.visible = belt
+	cam.hold_focus(center)
+	var end_basis := p.global_basis
+	if not belt:
+		end_basis = cam.turn_with_target(frame_next) * p.global_basis
+	var place := func(time: float) -> void:
+		var s := time / duration
+		world.position = -dir * slide_out * _hop_ease(out_slide, s)
+		next.position = base + dir_next * slide_in * (1.0 - _hop_ease(in_slide, s))
+		if not belt:
+			# Both are out of view during the turn, hidden so they can't swing into it
+			world.visible = s < HOP_TURN_FROM
+			next.visible = s >= HOP_TURN_TO
+		# A high hop lifts the camera, only the part above HOP_CAMERA_FREE
+		var lift := p.global_position - center
+		var over := lift.length() - HOP_CAMERA_FREE
+		cam.hold_focus(center + lift.normalized() * over if over > 0.0 else center)
+	var landed := func() -> void:
+		place.call(duration)
+		arrive_basis = p.global_basis
+		arriving = true
+		arrive_by_hop = true
+		next_level()
+	if belt:
+		p.play_hop(up, HOP_GRAVITY, duration, landed, HOP_STRETCH, place)
+	else:
+		p.play_hop(up, HOP_GRAVITY, duration, landed, HOP_STRETCH, place, HOP_TURN_FROM, HOP_TURN_TO, end_basis)
+	return true
+
+
+# Does a tile of boxes pass through the block during the part time_from..time_to of a hop of
+# this duration (see _hop)? The block is thrown along up from center, half is its half size
+# along the world axes. The tiles move from from_offset to to_offset during the part slide of
+# the hop (see _hop_ease). Each step is checked as a whole: the block's box covers its heights
+# at both ends of the step and every tile box the distance it slides in it, so a fast tile
+# can't skip over it.
+func _hop_hits(duration: float, center: Vector3, up: Vector3, half: Vector3, boxes: Array[AABB],
+		from_offset: Vector3, to_offset: Vector3, slide: Vector3, time_from: float, time_to: float) -> bool:
+	var steps := maxi(1, ceili(HOP_SAMPLES * (time_to - time_from)))
+	var prev := time_from
+	for i in range(1, steps + 1):
+		var s := lerpf(time_from, time_to, float(i) / steps)
+		var h0 := Piece.hop_height(HOP_GRAVITY, duration, prev * duration)
+		var h1 := Piece.hop_height(HOP_GRAVITY, duration, s * duration)
+		var block := AABB(center + up * h0 - half, half * 2.0).merge(AABB(center + up * h1 - half, half * 2.0))
+		var o0 := from_offset.lerp(to_offset, _hop_ease(slide, prev))
+		var o1 := from_offset.lerp(to_offset, _hop_ease(slide, s))
+		for b in boxes:
+			if AABB(b.position + o0, b.size).merge(AABB(b.position + o1, b.size)).intersects(block):
+				return true
+		prev = s
+	return false
+
+
+# How far a level has slid (0 to 1) at part s of the hop. slide is the part of the hop it
+# slides in (x to y) and how: z = 0 smoothly both ways, 1 speeding up, 2 slowing down
+static func _hop_ease(slide: Vector3, s: float) -> float:
+	var u := clampf((s - slide.x) / (slide.y - slide.x), 0.0, 1.0)
+	match int(slide.z):
+		1:
+			return u * u
+		2:
+			return 1.0 - (1.0 - u) * (1.0 - u)
+	return u * u * (3.0 - 2.0 * u)
+
+
+# The boxes whose span along axis overlaps slab
+func _in_slab(boxes: Array[AABB], slab: Vector2, axis: Vector3) -> Array[AABB]:
+	var out: Array[AABB] = []
+	for b in boxes:
+		if _overlap(_span(b, axis), slab):
+			out.append(b)
+	return out
+
+
+# Half size of the block along the world axes when it has basis b
+func _world_half(p: Piece, b: Basis) -> Vector3:
+	var h := p.half_size()
+	return Vector3(
+		absf(b.x.x) * h.x + absf(b.y.x) * h.y + absf(b.z.x) * h.z,
+		absf(b.x.y) * h.x + absf(b.y.y) * h.y + absf(b.z.y) * h.z,
+		absf(b.x.z) * h.x + absf(b.y.z) * h.y + absf(b.z.z) * h.z)
+
+
+# Lowest and highest coordinate of box along axis (a unit vector, any direction)
+func _span(box: AABB, axis: Vector3) -> Vector2:
+	var c := box.get_center().dot(axis)
+	var r := (box.size * 0.5).dot(axis.abs())
+	return Vector2(c - r, c + r)
+
+
+func _overlap(a: Vector2, b: Vector2) -> bool:
+	return a.x < b.y and b.x < a.y
+
+
+# The block comes down from above onto the start and the camera comes with it, so the
+# level rises into view under it. Like the respawn drop, but the lights stay on.
+# It starts in the pose it had at the end of the jump (see _launch).
+func _arrive(p: Piece) -> void:
+	var target := p.global_position
+	var up := Vector3(-p.gravity)
+	var end_basis := Basis(arrive_basis.x.round(), arrive_basis.y.round(), arrive_basis.z.round())
+	if absf(end_basis.y.dot(up)) > 0.5:
+		p.global_basis = arrive_basis
+	else:
+		end_basis = p.global_basis # not standing on the start, can't happen, keep the start pose
+	if arrive_by_hop:
+		# The hop already ended on the start, in its start view (see _hop). Only the landing
+		# squash is left.
+		arrive_by_hop = false
+		p.global_basis = end_basis
+		p.play_squash(target - up * _half_extent(p, up), -up, ARRIVE_SQUASH, ARRIVE_SQUASH_TIME)
+		return
+	var height := _transition_clearance(target, up, cam.target_basis(), 0.0)
+	p.global_position = target + up * height
+	cam.shift(up * height)
+	var landed := func() -> void:
+		p.play_squash(target - up * _half_extent(p, up), -up, ARRIVE_SQUASH, ARRIVE_SQUASH_TIME)
+	p.play_land(target, end_basis, ARRIVE_TIME, landed)
+	cam.follow_transition()
+
+
+# After the last level the block crouches deeper and jumps out of the screen, the camera stays.
+# Then the level select slides up from the bottom of the screen and pushes the level out at the
+# top, and once it is in place the scene is switched to it (it looks the same, the background
+# is shared).
+func _final_flight(p: Piece) -> void:
+	if not is_instance_valid(p):
+		return
+	var up := Vector3(-p.gravity)
+	$HUD.hide()
+	var fly := func() -> void:
+		var distance := _transition_clearance(p.global_position, up, cam.target_basis(), 0.0)
+		cam.hold_focus(p.global_position)
+		p.play_launch(up, distance * FINAL_MARGIN, FINAL_LAUNCH_TIME, Callable(), p.global_basis, FINAL_STRETCH)
+		var layer := CanvasLayer.new()
+		layer.layer = 20
+		add_child(layer)
+		var menu := (load(LEVEL_SELECT) as PackedScene).instantiate() as Control
+		layer.add_child(menu)
+		menu.position.y = get_viewport().get_visible_rect().size.y
+		# Up on screen, as far as the level has to go to leave the view at the top
+		var screen_up := cam.global_basis.y
+		var push := _transition_clearance(p.global_position, -screen_up, cam.global_basis, 0.0)
+		var slide := create_tween().set_parallel()
+		slide.tween_property(menu, "position:y", 0.0, MENU_SLIDE_TIME).set_delay(MENU_SLIDE_DELAY) \
+				.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		slide.tween_property(world, "position", screen_up * push, MENU_SLIDE_TIME).set_delay(MENU_SLIDE_DELAY) \
+				.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		slide.chain().tween_callback(get_tree().change_scene_to_file.bind(LEVEL_SELECT))
+	p.play_crouch(p.global_position - up * _half_extent(p, up), -up, FINAL_SQUASH, FINAL_CROUCH, fly)
+
+
+# Distance from the center of the piece to its face in direction d (d along a grid axis)
+func _half_extent(p: Piece, d: Vector3) -> float:
+	var b := p.global_transform.basis
+	var half := p.half_size()
+	return absf(b.x.dot(d)) * half.x + absf(b.y.dot(d)) * half.y + absf(b.z.dot(d)) * half.z
 
 
 # Falling into the void drops the full block back onto the spawn point from the sky.
@@ -472,6 +814,7 @@ func respawn(p: Piece) -> void:
 		_light_tween.kill()
 	light_level = 0.0
 	log_action("pad")
+	RunStats.add(level_index, "falls")
 	for o in pieces.duplicate():
 		if o != p:
 			remove_piece(o)
@@ -565,7 +908,10 @@ func respawn(p: Piece) -> void:
 	fade_lights(1.0, RESPAWN_TIME, Tween.EASE_OUT, RESPAWN_DELAY, Piece.LAND_SHARPNESS)
 
 
-func _transition_clearance(origin: Vector3, direction: Vector3, view: Basis) -> float:
+# How far a piece at origin has to move in direction so the whole level leaves the view,
+# never less than minimum (the void fall and the respawn keep their old height on small levels).
+# level is the current one unless given (the hop measures the next level too, origin in its cells)
+func _transition_clearance(origin: Vector3, direction: Vector3, view: Basis, minimum := RESPAWN_HEIGHT, level: World = null) -> float:
 	var viewport_size := cam.get_viewport().get_visible_rect().size
 	var half_width := cam.project_position(Vector2.ZERO, 0.0).distance_to(
 		cam.project_position(Vector2(viewport_size.x, 0.0), 0.0)) * 0.5
@@ -577,8 +923,8 @@ func _transition_clearance(origin: Vector3, direction: Vector3, view: Basis) -> 
 		axis = view.x
 		half_extent = half_width
 	var travel := direction.dot(axis)
-	var distance := RESPAWN_HEIGHT
-	for face: Dictionary in world.faces.values():
+	var distance := minimum
+	for face: Dictionary in (world if level == null else level).faces.values():
 		var height := (Vector3(face["cell"]) - origin).dot(axis)
 		# Include tile thickness, outlines and camera settling beyond the screen edge.
 		var edge := height + signf(travel) * (half_extent + 3.0)
@@ -590,6 +936,7 @@ func _transition_clearance(origin: Vector3, direction: Vector3, view: Basis) -> 
 func restart(reason := "R") -> void:
 	if not history.is_empty():
 		log_action(reason)
+	RunStats.add(level_index, "restarts")
 	get_tree().reload_current_scene()
 
 
@@ -639,17 +986,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		log_action("kocka:%d" % (pieces.find(active) + 1))
 		return
 
-	# Riding a platform, or standing right next to one that is between two cells:
-	# the move waits until the platform reaches the next cell, so it can't pass through it
+	# Riding a platform, or standing right next to one that is between two cells and
+	# making a move that could pass through it: the move waits until the platform reaches
+	# the next cell. Moves that stay clear of the platform go right away.
 	var is_move := false
-	for a in ["move_forward", "move_back", "move_left", "move_right"]:
+	var move_dir := Vector3i.ZERO
+	for a: String in MOVE_KEYS:
 		if event.is_action_pressed(a):
 			is_move = true
-	if is_move and (active.carried or _next_to_moving_mover(active)):
+			move_dir = cam.grid_dir(MOVE_KEYS[a], active.gravity)
+	if is_move and (active.carried or (_next_to_moving_mover(active) and not _move_clear_of_movers(active, move_dir))):
 		queued_event = event
 		return
 
 	# Movement keys follow the screen (x = right, y = up), the camera picks the grid direction
+	var piece := active
 	var g := active.gravity
 	var before := take_snapshot()
 	var moved := true
@@ -680,6 +1031,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Rolls and falls change the cells right away, so comparing snapshots is enough.
 	if moved and take_snapshot() != before:
 		undo_stack.append(before)
+		RunStats.add(level_index, "moves")
+		if piece.gravity != g:
+			RunStats.add(level_index, "gravity")
 	update_hud()
 
 
@@ -688,8 +1042,16 @@ func _unhandled_input(event: InputEvent) -> void:
 # Steps every moving platform and lift whose pause is over. Groups with a signal switch
 # only move while the signal is held, the others move all the time.
 func _process(delta: float) -> void:
+	# Debug aid: a frame that took much longer than usual is reported with what was going on,
+	# so a stutter can be traced (only in debug builds, e.g. when run from the editor)
+	_frames_since_load += 1
+	if OS.is_debug_build() and delta > HITCH_REPORT_TIME and _frames_since_load > 3 and is_instance_valid(active):
+		print("[stutter] frame took %d ms, block %s %s, animation '%s', see-through tiles %d, last action %s" % [
+			int(delta * 1000.0), cell_str(active.cells[0]), "small" if active.is_small() else "full",
+			active._anim, world._see_through.size() if world != null else -1, history.back() if not history.is_empty() else "-"])
 	if game_over or world == null:
 		return
+	RunStats.add(level_index, "time", delta)
 	for m in world.movers:
 		if m["moving"]:
 			continue
@@ -825,6 +1187,32 @@ func _next_to_moving_mover(p: Piece) -> bool:
 	return false
 
 
+# Can p roll toward d right now even though a platform near it is between two cells.
+# Only a plain roll that lands on a plate (so it does not fall, climb or wrap) and whose
+# whole swing stays clear of every moving platform is sure not to pass through one.
+# The box around the start and end cells holds the whole swing, one more layer along
+# gravity holds the plates it lands on. Everything else waits for the platform like before.
+func _move_clear_of_movers(p: Piece, d: Vector3i) -> bool:
+	var axis := Vector3(-p.gravity).cross(Vector3(d))
+	var pivot := GridMath.roll_pivot(p.cells, p.gravity, d)
+	var rolled := GridMath.rotate_cells(p.cells, pivot, axis, PI / 2)
+	if world.front_blocked(p.cells, d) or world.plate_between(rolled) or world.any_solid(rolled) \
+			or not world.supported(rolled, p.gravity):
+		return false
+	var lo := p.cells[0]
+	var hi := p.cells[0]
+	for c: Vector3i in p.cells + rolled:
+		lo = lo.min(c).min(c + p.gravity)
+		hi = hi.max(c).max(c + p.gravity)
+	for m in world.movers:
+		if not m["moving"]:
+			continue
+		for r: Vector3i in m.get("region", []):
+			if r.x >= lo.x and r.y >= lo.y and r.z >= lo.z and r.x <= hi.x and r.y <= hi.y and r.z <= hi.z:
+				return false
+	return true
+
+
 # Is a piece (not riding this mover) falling right next to the step to next.
 # Rolling pieces do not stop the mover, so a platform can arrive under a piece that jumps
 # toward it: their cells already are the landing cells, _mover_path_clear checks those,
@@ -922,6 +1310,7 @@ func undo() -> void:
 	if undo_stack.is_empty():
 		return
 	log_action("undo")
+	RunStats.add(level_index, "undos")
 	pending_restore = undo_stack.pop_back()
 	get_tree().reload_current_scene()
 

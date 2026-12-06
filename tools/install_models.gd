@@ -8,8 +8,8 @@ const ACCENT_EMISSION := preload("res://assets/materials/accent_emission.tres")
 const TILE_FINISH := preload("res://assets/materials/tile_finish.tres")
 const ITEMS := {
 	0: "floor_pad",
-	1: "goal_pad",
-	2: "start_pad",
+	1: "start_pad", # the goal looks like the old start
+	2: "start_outline_pad",
 	3: "solid_block",
 	4: "fragile_pad",
 	6: "button_round",
@@ -19,12 +19,27 @@ const ITEMS := {
 	10: "button_split",
 	11: "split_target_a",
 	12: "split_target_b",
-	13: "start_block",
+	13: "start_outline_block",
+	14: "start_block", # the goal cube looks like the old start cube, see World
 	15: "moving_block",
 	16: "moving_pad",
 	17: "path_end",
 	18: "lift_base",
 }
+# The start is a plain pad or cube outlined by the goal frame turned upside down: its top is
+# flush with the surface (FRAME_LIFT above it, so the two never flicker) and it hangs down
+# around the edges instead of sticking out. Built from the baked models, not from a .glb.
+# key -> [base model, height of its top surface]
+const OUTLINES := {
+	"start_outline_pad": ["floor_pad", 0.1],
+	"start_outline_block": ["solid_block", 0.5],
+}
+const OUTLINE_FRAME := "goal_pad"
+# Names of library items this script adds when they are missing
+const NEW_ITEM_NAMES := {
+	14: "Goal Cube",
+}
+const FRAME_LIFT := 0.003
 
 var failed := false
 var meshes: Dictionary = {}
@@ -91,6 +106,18 @@ func run() -> void:
 	if failed:
 		quit(1)
 		return
+	for key: String in OUTLINES:
+		var outline := build_outline(OUTLINES[key][0], OUTLINES[key][1])
+		outline.resource_name = key.to_pascal_case()
+		result = ResourceSaver.save(outline, BAKED_PATH + key + ".res", ResourceSaver.FLAG_COMPRESS)
+		if result != OK:
+			fail("Cannot save baked mesh %s: %s" % [key, error_string(result)])
+			continue
+		outline.take_over_path(BAKED_PATH + key + ".res")
+		meshes[key] = outline
+	if failed:
+		quit(1)
+		return
 	if "--migrate-fragile" in OS.get_cmdline_user_args():
 		migrate_levels()
 	if "--migrate-goals" in OS.get_cmdline_user_args():
@@ -103,9 +130,13 @@ func run() -> void:
 		fail("Cannot load existing MeshLibrary")
 		quit(1)
 		return
-	for obsolete_id in [5, 14]:
+	for obsolete_id in [5]:
 		if library.get_item_list().has(obsolete_id):
 			library.remove_item(obsolete_id)
+	for id: int in NEW_ITEM_NAMES:
+		if not library.get_item_list().has(id):
+			library.create_item(id)
+			library.set_item_name(id, NEW_ITEM_NAMES[id])
 	var catalog := (load("res://levels/tiles/tile_library.tscn") as PackedScene).instantiate()
 	var item_names: Array[String] = []
 	for id: int in ITEMS:
@@ -113,7 +144,7 @@ func run() -> void:
 		var mesh: Mesh = meshes[key]
 		var offset := 0.0
 		if id in [0, 1, 2, 4, 9, 11, 12, 16]:
-			offset = -0.5 - float(manifest["models"][key].get("support_y", mesh.get_aabb().end.y))
+			offset = -0.5 - support_of(manifest, key)
 		elif id in [6, 7, 8, 10]:
 			offset = -0.5
 		var transform := Transform3D(Basis.IDENTITY, Vector3(0, offset, 0))
@@ -129,7 +160,7 @@ func run() -> void:
 			node.owner = catalog
 		node.mesh = mesh
 		node.transform = transform
-		if "--previews" in OS.get_cmdline_user_args() and (selected_models.is_empty() or selected_models.has(key)):
+		if "--previews" in OS.get_cmdline_user_args() and is_selected(key):
 			library.set_item_preview(id, await make_preview(mesh))
 	for child in catalog.get_children():
 		if not item_names.has(child.name):
@@ -158,6 +189,40 @@ func run() -> void:
 func fail(message: String) -> void:
 	failed = true
 	push_error(message)
+
+
+# An outlined start (see OUTLINES): the base model and the goal frame turned half a turn around
+# X, so the frame's bottom (where it stood on its surface) becomes its top, at the base's top
+func build_outline(base: String, top: float) -> ArrayMesh:
+	var combined := ArrayMesh.new()
+	append_mesh(meshes[base], Transform3D.IDENTITY, combined)
+	var frame: Mesh = meshes[OUTLINE_FRAME]
+	var bottom := frame.get_aabb().position.y
+	append_mesh(frame, Transform3D(Basis(Vector3.RIGHT, PI), Vector3(0, top + FRAME_LIFT + bottom, 0)), combined)
+	return combined
+
+
+# Adds every surface of a baked mesh, its materials already have the surface finish
+func append_mesh(mesh: Mesh, transform: Transform3D, combined: ArrayMesh) -> void:
+	for surface in range(mesh.get_surface_count()):
+		var builder := SurfaceTool.new()
+		builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+		builder.append_from(mesh, surface, transform)
+		builder.set_material(mesh.surface_get_material(surface))
+		builder.commit(combined, 0)
+
+
+# Height a pad stands on, an outlined start uses its base model's
+func support_of(manifest: Dictionary, key: String) -> float:
+	var model: String = OUTLINES[key][0] if OUTLINES.has(key) else key
+	return float(manifest["models"][model].get("support_y", (meshes[model] as Mesh).get_aabb().end.y))
+
+
+# Was this model chosen with --models (all are when none is), an outline when its base or frame was
+func is_selected(key: String) -> bool:
+	if selected_models.is_empty() or selected_models.has(key):
+		return true
+	return OUTLINES.has(key) and (selected_models.has(OUTLINES[key][0]) or selected_models.has(OUTLINE_FRAME))
 
 
 func append_meshes(node: Node, parent_transform: Transform3D, combined: ArrayMesh) -> void:
@@ -250,8 +315,9 @@ func migrate_levels() -> void:
 					grid.set_cell_item(replacement, Tiles.FRAGILE, orientation)
 					print("FRAGILE PAD ", path, " ", cell, " -> ", replacement, " normal ", normal)
 					changed = true
-				elif item in [Tiles.START_CUBE, Tiles.GOAL_CUBE] and orientation != 0:
+				elif item == Tiles.START_CUBE and orientation != 0:
 					# World treats the upper face as special regardless of painted cube rotation.
+					# A goal cube keeps its rotation, it says which face is the goal.
 					grid.set_cell_item(cell, item, 0)
 					changed = true
 		if changed and not failed:
