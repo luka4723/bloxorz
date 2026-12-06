@@ -19,9 +19,11 @@ extends Camera3D
 const TURN_TIME := 3.5
 # The piece counts as visible when at least this part of its sample points can be seen
 @export_range(0.0, 1.0) var min_visible := 0.5
-# Moves the target away from the middle of the screen, as a part of the screen width
-# and height (x to the right, y up). Used by the end screen.
-var screen_shift := Vector2.ZERO
+
+# Shake: the picture moves by a random bit for a moment (see shake)
+const SHAKE_MAX := 0.23   # largest move in world units, at full strength
+const SHAKE_DECAY := 3.0  # strength lost per second
+var _shake := 0.0
 
 var target: Piece
 # Set by the game
@@ -90,11 +92,11 @@ func _process(delta: float) -> void:
 		# Not the leaning of a bump or a squash, the camera would shake along with it
 		_focus = _focus.lerp(target.rest_position(), k)
 	global_transform = _transform_at(_focus, _shown)
-	if screen_shift != Vector2.ZERO:
-		# size is the visible height (keep_aspect is KEEP_HEIGHT)
-		var view := get_viewport().get_visible_rect().size
-		var shift := screen_shift * Vector2(size * view.x / view.y, size)
-		global_transform = global_transform.translated_local(Vector3(-shift.x, -shift.y, 0.0))
+	# Squared, so a shake fades out softly instead of stopping all at once
+	_shake = maxf(_shake - SHAKE_DECAY * delta, 0.0)
+	var s := _shake * _shake * SHAKE_MAX
+	h_offset = randf_range(-s, s)
+	v_offset = randf_range(-s, s)
 
 
 func follow_transition() -> void:
@@ -114,15 +116,15 @@ func hold_focus(point: Vector3) -> void:
 	_hold_point = point
 
 
-# Jumps straight to the target, used when the level starts. start_view is false when the view
-# was restored by undo (see Game.apply_snapshot), it already is the one the player had
-func snap_to_target(start_view := true) -> void:
+# Jumps straight to the target. A fresh level start turns to the level's start view,
+# a restored state (undo, skin change) keeps the view it was saved with.
+func snap_to_target(fresh := true) -> void:
 	if not is_instance_valid(target):
 		return
 	_last_gravity = target.gravity
 	_fit_gravity(target.gravity)
 	# The level can start from another side, as if Q was pressed that many times
-	if start_view and world != null and world.start_view_turns != 0:
+	if fresh and world != null and world.start_view_turns != 0:
 		frame = _snapped(Basis(frame.y, PI / 2 * world.start_view_turns) * frame)
 	_shown = frame.get_rotation_quaternion()
 	_stop_turn()
@@ -203,6 +205,9 @@ func _stop_turn() -> void:
 func turn(dir := 1) -> void:
 	frame = _snapped(Basis(frame.y, PI / 2 * dir) * frame)
 
+# Shakes the picture for a moment, strength 0 to 1. Shakes add up, to at most 1.
+func shake(strength: float) -> void:
+	_shake = minf(_shake + strength, 1.0)
 
 # Turns the view so the face a piece with gravity g stands on becomes the floor.
 # It turns around the edge between the old and the new floor, as if the world

@@ -3,6 +3,16 @@
 [ext_resource type="Script" uid="uid://vhsichnibim3" path="res://scripts/pause_menu.gd" id="1_n87rw"]
 [ext_resource type="Theme" uid="uid://dp2bumyghthlj" path="res://ui/menu_theme.tres" id="2_myx47"]
 
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_qc4gk"]
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_elif7"]
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_hkaj3"]
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_d2vtm"]
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_hc24r"]
+
 [node name="PauseMenu" type="CanvasLayer" unique_id=910397815]
 process_mode = 3
 layer = 10
@@ -49,7 +59,7 @@ text = "Restart"
 
 [node name="ColorsLabel" type="Label" parent="VBoxContainer" unique_id=642684959]
 layout_mode = 2
-text = "Boje"
+text = "Color scheme"
 horizontal_alignment = 1
 
 [node name="HueSlider" type="HSlider" parent="VBoxContainer" unique_id=1697599534]
@@ -63,7 +73,22 @@ custom_minimum_size = Vector2(220, 50)
 layout_mode = 2
 text = "Main Menu"
 
+[node name="RetroCheckBox" type="CheckBox" parent="VBoxContainer" unique_id=112620086]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_colors/font_color = Color(0.9137255, 0.92941177, 0.7607843, 1)
+theme_override_colors/font_focus_color = Color(0.9137255, 0.92941177, 0.7607843, 1)
+theme_override_colors/font_pressed_color = Color(0.9137255, 0.92941177, 0.7607843, 1)
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBoxEmpty_qc4gk")
+theme_override_styles/pressed = SubResource("StyleBoxEmpty_elif7")
+theme_override_styles/hover = SubResource("StyleBoxEmpty_hkaj3")
+theme_override_styles/hover_pressed = SubResource("StyleBoxEmpty_d2vtm")
+theme_override_styles/focus = SubResource("StyleBoxEmpty_hc24r")
+text = "Retro Mode"
+
 [connection signal="pressed" from="VBoxContainer/ResumeButton" to="." method="_on_resume_button_pressed"]
 [connection signal="pressed" from="VBoxContainer/RestartButton" to="." method="_on_restart_button_pressed"]
 [connection signal="value_changed" from="VBoxContainer/HueSlider" to="." method="_on_hue_slider_value_changed"]
 [connection signal="pressed" from="VBoxContainer/MainMenuButton" to="." method="_on_main_menu_button_pressed"]
+[connection signal="toggled" from="VBoxContainer/RetroCheckBox" to="." method="_on_retro_check_box_toggled"]

@@ -33,9 +33,12 @@ func _ready() -> void:
 				b.add_theme_color_override("font_color", Color("f0287f"))
 		b.pressed.connect(_on_level_pressed.bind(i))
 		grid.add_child(b)
+		UiJuice.add(b)
 
 	back_button.mouse_entered.connect(back_button.grab_focus)
 	reset_button.mouse_entered.connect(reset_button.grab_focus)
+	UiJuice.add(back_button)
+	UiJuice.add(reset_button)
 	# Moving away from the button cancels the question
 	reset_button.focus_exited.connect(_disarm_reset)
 	if count > 0:

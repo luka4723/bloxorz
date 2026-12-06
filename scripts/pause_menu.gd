@@ -6,8 +6,11 @@ func _ready() -> void:
 	for b in $VBoxContainer.get_children():
 		if b is Button:
 			b.mouse_entered.connect(b.grab_focus)
+			UiJuice.add(b)
 	# Show the saved color shift
 	hue_slider.value = ColorFilter.hue
+	# Show the saved choice, without the signal reloading the level
+	$VBoxContainer/RetroCheckBox.set_pressed_no_signal(Skins.retro)
 	hide()
 
 
@@ -41,3 +44,12 @@ func _on_main_menu_button_pressed() -> void:
 func _on_hue_slider_value_changed(value: float) -> void:
 	ColorFilter.hue = value
 	ColorFilter.save()
+
+
+func _on_retro_check_box_toggled(toggled_on: bool) -> void:
+	Skins.set_retro(toggled_on)
+	# The skin is applied when a level loads, so load it again, in the same state
+	# (the same way undo does it)
+	Game.pending_restore = get_parent().take_snapshot()
+	get_tree().paused = false
+	get_tree().reload_current_scene()
