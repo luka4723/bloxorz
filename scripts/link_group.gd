@@ -14,3 +14,6 @@ enum Mode { TOGGLE, ON, OFF }
 # When closed, every bridge plate lies hidden under the land plate next to it. When the
 # bridge opens the plates slide out under the gap until they meet, then rise into place together
 @export var fold_bridges := false
+# Soft and heavy switches of this group also press that group, so one switch can flip
+# bridges that start in different states (one appears while the other disappears)
+@export_node_path("GridMap") var also_press: NodePath

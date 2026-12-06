@@ -322,7 +322,18 @@ func portal_pair(k: Vector3i) -> Array:
 
 # A soft or heavy switch at face k was pressed
 func press_switch(k: Vector3i) -> void:
-	var g: Dictionary = groups[faces[k]["grid"]]
+	var gm: GridMap = faces[k]["grid"]
+	_press_group(groups[gm])
+	# A link group can press one more group with the same switch (LinkGroup.also_press)
+	var link := gm as LinkGroup
+	if link != null and not link.also_press.is_empty():
+		var other := link.get_node_or_null(link.also_press)
+		if groups.has(other) and other != gm:
+			_press_group(groups[other])
+	play_press(k)
+
+
+func _press_group(g: Dictionary) -> void:
 	match g["mode"]:
 		LinkGroup.Mode.ON:
 			g["on"] = true
@@ -330,7 +341,6 @@ func press_switch(k: Vector3i) -> void:
 			g["on"] = false
 		_:
 			g["on"] = not g["on"]
-	play_press(k)
 
 
 func break_face(k: Vector3i) -> void:
