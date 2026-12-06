@@ -1,10 +1,10 @@
-[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+[gd_resource type="ShaderMaterial" format=3 uid="uid://c0xcv8fd8kvvo"]
 
-[ext_resource type="Shader" path="res://assets/materials/outline.gdshader" id="1_outline"]
+[ext_resource type="Shader" uid="uid://dodyavery01q6" path="res://assets/materials/outline.gdshader" id="1_outline"]
 
 [resource]
 resource_name = "MockupOutline"
-render_priority = 127
+render_priority = -128
 shader = ExtResource("1_outline")
+shader_parameter/outline_color = Color(0.14117648, 0.14901961, 0.36078432, 1)
 shader_parameter/outline_width = 5.0
-shader_parameter/outline_color = Color(0.14117647, 0.14901961, 0.36078431, 1)

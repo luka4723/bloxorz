@@ -150,6 +150,14 @@ var _light_tween: Tween
 
 
 func _ready() -> void:
+	# A skin can give the outline its own color. A copy of the material, the shared one keeps
+	# its color for when the skin is switched off
+	var skin := Skins.current()
+	if skin != null and skin.use_outline_color:
+		var outline := $Camera/Outline as MeshInstance3D
+		var mat := outline.material_override.duplicate() as ShaderMaterial
+		mat.set_shader_parameter("outline_color", skin.outline_color)
+		outline.material_override = mat
 	# The level is added here, its _ready reads the GridMaps before add_child returns
 	level_index = clampi(level_index, 0, levels.size() - 1)
 	world = levels[level_index].instantiate() as World

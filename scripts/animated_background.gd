@@ -33,11 +33,23 @@ var _scroll := Vector3.ZERO
 var _ground_direction := Vector3.ZERO
 var _bob_phase := 0.0
 
+# The skin's background picture, shown instead of the animated one (see _apply_skin)
+var _skin_picture := TextureRect.new()
+
 @onready var _camera: Camera3D = $View/Viewport/Stage/Camera
 @onready var _stage: Node3D = $View/Viewport/Stage
 
 
 func _ready() -> void:
+	_skin_picture.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_skin_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_skin_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_skin_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skin_picture.visible = false
+	add_child(_skin_picture)
+	Skins.changed.connect(_apply_skin)
+	# Deferred: Skins is loaded after this autoload, it reads the saved choice in its own _ready
+	_apply_skin.call_deferred()
 	if minimum_block_size.x <= 0.0 or minimum_block_size.y <= 0.0 or minimum_block_size.z <= 0.0 \
 			or maximum_block_size.x < minimum_block_size.x \
 			or maximum_block_size.y < minimum_block_size.y \
@@ -202,3 +214,14 @@ func _update_haze() -> void:
 		var visibility := smoothstep(-0.5, 0.5, edge)
 		var base_haze: float = block.get_meta("base_haze")
 		block.set_instance_shader_parameter("haze", lerpf(1.0, base_haze, visibility))
+
+# With a skin that has its own background, its picture covers the screen and the animated
+# background is hidden and not drawn at all
+func _apply_skin() -> void:
+	var skin := Skins.current()
+	var picture: Texture2D = skin.background if skin != null else null
+	_skin_picture.texture = picture
+	_skin_picture.visible = picture != null
+	$View.visible = picture == null
+	$View/Viewport.render_target_update_mode = \
+		SubViewport.UPDATE_DISABLED if picture != null else SubViewport.UPDATE_ALWAYS
