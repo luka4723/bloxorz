@@ -202,3 +202,10 @@ func _update_haze() -> void:
 		var visibility := smoothstep(-0.5, 0.5, edge)
 		var base_haze: float = block.get_meta("base_haze")
 		block.set_instance_shader_parameter("haze", lerpf(1.0, base_haze, visibility))
+
+
+# Stops drawing the background while a window covers the whole screen (the shop),
+# so the GPU does not draw what nobody sees. The last picture stays.
+func freeze(on: bool) -> void:
+	var viewport: SubViewport = $View/Viewport
+	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED if on else SubViewport.UPDATE_ALWAYS

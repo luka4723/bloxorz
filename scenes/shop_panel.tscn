@@ -7,7 +7,6 @@
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_blur"]
 shader = ExtResource("3_blur")
 shader_parameter/amount = 1.0
-shader_parameter/blur = 3.5
 shader_parameter/tint = Color(0.06, 0.08, 0.22, 0.55)
 shader_parameter/vignette = 0.45
 
@@ -40,17 +39,17 @@ process_mode = 3
 layer = 20
 script = ExtResource("1_shop")
 
-[node name="BackBufferCopy" type="BackBufferCopy" parent="."]
-copy_mode = 2
-
-[node name="Backdrop" type="ColorRect" parent="."]
+[node name="Backdrop" type="TextureRect" parent="."]
 unique_name_in_owner = true
+texture_filter = 2
 material = SubResource("ShaderMaterial_blur")
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 0
+expand_mode = 1
 
 [node name="Center" type="CenterContainer" parent="."]
 anchors_preset = 15

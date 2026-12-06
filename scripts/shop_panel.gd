@@ -4,23 +4,30 @@ extends CanvasLayer
 # is happening with the purchase. The buying itself is done by Shop (scripts/shop.gd).
 # Used from the main menu, the level select and the pause menu, so it works while paused.
 # The menu under it hides its own buttons on opened, so only the blurred game shows.
+# The blur is made once, from a picture of the screen taken when the shop opens:
+# reading the screen every frame was slow on weak GPUs.
 
 signal opened
 signal closed
 
 # How long the blur and the window take to come in
 const OPEN_TIME := 0.25
+# How many times the screen picture is halved: 4 = 1/16 of the size, so stretched
+# back over the screen it is blurred
+const BLUR_SHRINKS := 4
 
 @onready var items: VBoxContainer = %Items
 @onready var status_label: Label = %Status
 @onready var cancel_button: Button = %CancelButton
 @onready var close_button: Button = %CloseButton
-@onready var backdrop: ColorRect = %Backdrop
+@onready var backdrop: TextureRect = %Backdrop
 @onready var window: PanelContainer = %Window
 
 # The button that had focus before the shop opened, it gets it back on close
 var _focus_back: Control
 var _open_tween: Tween
+# Waiting for the screen picture, the shop is not shown yet
+var _opening := false
 
 
 func _ready() -> void:
@@ -38,9 +45,16 @@ func _ready() -> void:
 
 
 func open() -> void:
+	if visible or _opening:
+		return
+	_opening = true
 	_focus_back = get_viewport().gui_get_focus_owner()
-	show()
+	# The menu under the shop hides its buttons first, so the picture is only the game
 	opened.emit()
+	await RenderingServer.frame_post_draw
+	_opening = false
+	backdrop.texture = _blurred_screen()
+	show()
 	_animate_in()
 	if Shop.is_buying():
 		_set_status("Finish the payment in your browser...")
@@ -55,11 +69,25 @@ func open() -> void:
 
 
 func close() -> void:
+	if _open_tween != null:
+		_open_tween.kill()
 	hide()
+	backdrop.texture = null
+	AnimatedBackground.freeze(false)
 	# First the menu under it shows its buttons again, then one of them gets the focus
 	closed.emit()
 	if is_instance_valid(_focus_back) and _focus_back.is_visible_in_tree():
 		_focus_back.grab_focus()
+
+
+# A small copy of what is on the screen now, blurry once stretched over it
+func _blurred_screen() -> Texture2D:
+	var img := get_viewport().get_texture().get_image()
+	# Each halving averages 2x2 pixels, so nothing flickers the way one big
+	# resize would
+	for i in BLUR_SHRINKS:
+		img.shrink_x2()
+	return ImageTexture.create_from_image(img)
 
 
 # The game behind blurs and darkens, the window fades in and grows to its size
@@ -78,6 +106,14 @@ func _animate_in() -> void:
 			0.0, 1.0, OPEN_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	_open_tween.tween_property(window, "modulate:a", 1.0, OPEN_TIME)
 	_open_tween.tween_property(window, "scale", Vector2.ONE, OPEN_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# Once the backdrop covers the screen, the moving background under it is not seen
+	_open_tween.finished.connect(AnimatedBackground.freeze.bind(true))
+
+
+# The scene can go away with the shop still open, the background must not stay stopped
+func _exit_tree() -> void:
+	if visible:
+		AnimatedBackground.freeze(false)
 
 
 func _unhandled_input(event: InputEvent) -> void:
