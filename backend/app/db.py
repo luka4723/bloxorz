@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS orders (
     created_at      TEXT NOT NULL,
     updated_at      TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS orders_player ON orders (player_id, status);
 """
 
 
@@ -67,6 +68,28 @@ def get_order(order_id: str) -> dict | None:
     with _connect() as conn:
         row = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
     return dict(row) if row else None
+
+
+def paid_product_ids(player_id: str) -> list[str]:
+    """Proizvodi za koje igrac ima bar jedan PAID order."""
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT product_id FROM orders WHERE player_id = ? AND status = 'PAID'"
+            " ORDER BY product_id",
+            (player_id,),
+        ).fetchall()
+    return [r["product_id"] for r in rows]
+
+
+def recent_pending_orders(player_id: str, max_age_s: float) -> list[dict]:
+    """PENDING orderi igraca napravljeni u poslednjih max_age_s sekundi."""
+    since = datetime.fromtimestamp(time.time() - max_age_s, timezone.utc).isoformat(timespec="seconds")
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM orders WHERE player_id = ? AND status = 'PENDING' AND created_at >= ?",
+            (player_id, since),
+        ).fetchall()
+    return [dict(r) for r in rows]
 
 
 def mark_paid(order_id: str, pg_tran_id: str | None) -> bool:

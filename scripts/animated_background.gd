@@ -35,6 +35,8 @@ var _bob_phase := 0.0
 
 # The skin's background picture, shown instead of the animated one (see _apply_skin)
 var _skin_picture := TextureRect.new()
+# True while a window covers the whole screen (see freeze)
+var _frozen := false
 
 @onready var _camera: Camera3D = $View/Viewport/Stage/Camera
 @onready var _stage: Node3D = $View/Viewport/Stage
@@ -215,6 +217,15 @@ func _update_haze() -> void:
 		var base_haze: float = block.get_meta("base_haze")
 		block.set_instance_shader_parameter("haze", lerpf(1.0, base_haze, visibility))
 
+
+
+# Stops drawing the background while a window covers the whole screen (the shop),
+# so the GPU does not draw what nobody sees. The last picture stays.
+func freeze(on: bool) -> void:
+	_frozen = on
+	_update_drawing()
+
+
 # With a skin that has its own background, its picture covers the screen and the animated
 # background is hidden and not drawn at all
 func _apply_skin() -> void:
@@ -223,5 +234,11 @@ func _apply_skin() -> void:
 	_skin_picture.texture = picture
 	_skin_picture.visible = picture != null
 	$View.visible = picture == null
-	$View/Viewport.render_target_update_mode = \
-		SubViewport.UPDATE_DISABLED if picture != null else SubViewport.UPDATE_ALWAYS
+	_update_drawing()
+
+
+# The animated background is drawn only when it is visible and no window covers it
+func _update_drawing() -> void:
+	var viewport: SubViewport = $View/Viewport
+	var drawn: bool = $View.visible and not _frozen
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if drawn else SubViewport.UPDATE_DISABLED
