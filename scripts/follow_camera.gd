@@ -17,6 +17,11 @@ extends Camera3D
 # The piece counts as visible when at least this part of its sample points can be seen
 @export_range(0.0, 1.0) var min_visible := 0.5
 
+# Shake: the picture moves by a random bit for a moment (see shake)
+const SHAKE_MAX := 0.23   # largest move in world units, at full strength
+const SHAKE_DECAY := 3.0  # strength lost per second
+var _shake := 0.0
+
 var target: Piece
 # Set by the game
 var world: World
@@ -63,6 +68,11 @@ func _process(delta: float) -> void:
 	else:
 		_focus = _focus.lerp(target.global_position, k)
 	global_transform = _transform_at(_focus, _shown)
+	# Squared, so a shake fades out softly instead of stopping all at once
+	_shake = maxf(_shake - SHAKE_DECAY * delta, 0.0)
+	var s := _shake * _shake * SHAKE_MAX
+	h_offset = randf_range(-s, s)
+	v_offset = randf_range(-s, s)
 
 
 func follow_transition() -> void:
@@ -111,6 +121,9 @@ func turn_at_once(r: Basis, pivot: Vector3) -> void:
 func turn(dir := 1) -> void:
 	frame = _snapped(Basis(frame.y, PI / 2 * dir) * frame)
 
+# Shakes the picture for a moment, strength 0 to 1. Shakes add up, to at most 1.
+func shake(strength: float) -> void:
+	_shake = minf(_shake + strength, 1.0)
 
 # Turns the view so the face a piece with gravity g stands on becomes the floor.
 # It turns around the edge between the old and the new floor, as if the world

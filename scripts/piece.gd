@@ -14,6 +14,10 @@ const LAND_SHARPNESS := 6.0 # softer than TRANSITION_SHARPNESS, so the drop onto
 const ROLL_SQUASH := 0.12      # how much shorter a piece gets for a moment when a roll ends
 const ROLL_SQUASH_STANDING := 0.05 # the same when the full block lands standing on its small end
 const ROLL_SQUASH_TIME := 0.2
+# Squash when the piece hits the start after falling off the map
+const HARD_SQUASH := 0.6          # lying
+const HARD_SQUASH_STANDING := 0.7 # standing on its small end
+const HARD_SQUASH_TIME := 0.5
 const FULL_MESH := preload("res://assets/models/baked/player.res")
 const HALF_MESH := preload("res://assets/models/baked/player_half.res")
 
@@ -42,6 +46,7 @@ var _on_done: Callable
 var _from_rot := Quaternion.IDENTITY
 var _to_rot := Quaternion.IDENTITY
 var _grow := false # a small cube grows into the full block during the drop
+var _hard_land := false # the drop speeds up like gravity and hits, instead of easing in softly
 
 # Riding a moving platform or lift: the game moves the cells, this only moves the node along
 var carried := false
@@ -147,10 +152,11 @@ func play_void(dir: Vector3, distance: float, duration: float, on_done: Callable
 
 # Eases onto the spawn point. With grow a small cube stretches into the full block.
 # Call right after moving the piece above the target.
-func play_land(target: Vector3, end_basis: Basis, duration: float, on_done: Callable, grow := false, delay := 0.0) -> void:
+func play_land(target: Vector3, end_basis: Basis, duration: float, on_done: Callable, grow := false, delay := 0.0, hard := false) -> void:
 	_start("land", duration, on_done)
 	_delay = delay
 	_grow = grow
+	_hard_land = hard
 	_to_pos = target
 	_from_rot = global_transform.basis.get_rotation_quaternion()
 	_to_rot = end_basis.get_rotation_quaternion()
@@ -170,8 +176,11 @@ func end_carry() -> void:
 
 
 func _start(kind: String, duration: float, on_done: Callable) -> void:
-	# A new animation starts from the model's normal shape
-	_end_squash()
+	# A squash only changes the model, so it can go on while the piece moves on
+	# (a block that lands half over an edge tips over right away). Only the drop with
+	# grow changes the model's size itself, so that one starts from the normal shape.
+	if kind == "land":
+		_end_squash()
 	_anim = kind
 	_t = 0.0
 	_dur = duration
@@ -194,7 +203,9 @@ func _process(delta: float) -> void:
 	match _anim:
 		"void", "land":
 			# The void fall speeds up like gravity, so it starts moving right away
-			var w := _t * _t if _anim == "void" else transition_weight(_t, Tween.EASE_OUT, LAND_SHARPNESS)
+			var w := _t * _t
+			if _anim == "land" and not _hard_land:
+				w = transition_weight(_t, Tween.EASE_OUT, LAND_SHARPNESS)
 			global_position = _from.origin.lerp(_to_pos, w)
 			if _anim == "land":
 				global_basis = Basis(_from_rot.slerp(_to_rot, w))
@@ -221,7 +232,7 @@ func _process(delta: float) -> void:
 	if _t >= 1.0:
 		if _anim == "roll":
 			_snap()
-			_play_roll_squash()
+			play_land_squash()
 		elif _anim == "bump" or _anim == "squash":
 			global_transform = _from
 		_done()
@@ -265,19 +276,23 @@ func _half_mesh() -> Mesh:
 
 # ---------------------------------------------------------------- roll squash
 
-# A short squash and spring back when a roll ends, so the piece feels heavy
-func _play_roll_squash() -> void:
+# The squash after a roll, or a stronger and longer one with hard (falling onto the start)
+func play_land_squash(hard := false) -> void:
 	_end_squash()
 	_squash_rest = model.scale
 	_squash_dir = (global_basis.inverse() * Vector3(gravity)).round()
 	# Standing, the block squashes along its long side, so the same amount would look twice as strong
 	var standing := not is_small() and GridMath.is_standing(cells, gravity)
-	_squash_amount = ROLL_SQUASH_STANDING if standing else ROLL_SQUASH
+	if hard:
+		_squash_amount = HARD_SQUASH_STANDING if standing else HARD_SQUASH
+	else:
+		_squash_amount = ROLL_SQUASH_STANDING if standing else ROLL_SQUASH
+	var time := HARD_SQUASH_TIME if hard else ROLL_SQUASH_TIME
 	_squash_tween = create_tween()
-	_squash_tween.tween_method(_apply_squash, 0.0, 1.0, ROLL_SQUASH_TIME * 0.3) \
+	_squash_tween.tween_method(_apply_squash, 0.0, 1.0, time * 0.3) \
 				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	# TRANS_BACK goes a little past 0, the piece stretches for a moment like a spring
-	_squash_tween.tween_method(_apply_squash, 1.0, 0.0, ROLL_SQUASH_TIME * 0.7) \
+	_squash_tween.tween_method(_apply_squash, 1.0, 0.0, time * 0.7) \
 				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_squash_tween.tween_callback(_reset_model)
 
