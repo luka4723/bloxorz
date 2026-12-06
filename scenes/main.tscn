@@ -14,6 +14,7 @@
 [ext_resource type="PackedScene" path="res://levels/level_06.tscn" id="9_lvl06"]
 [ext_resource type="PackedScene" path="res://levels/level_07.tscn" id="10_lvl07"]
 [ext_resource type="PackedScene" path="res://levels/level_08.tscn" id="11_lvl08"]
+[ext_resource type="PackedScene" path="res://ui/vignette.tscn" id="12_vignette"]
 
 [sub_resource type="QuadMesh" id="QuadMesh_outline"]
 size = Vector2(2, 2)
@@ -40,6 +41,9 @@ cast_shadow = 0
 ignore_occlusion_culling = true
 gi_mode = 0
 mesh = SubResource("QuadMesh_outline")
+
+[node name="Vignette" parent="." instance=ExtResource("12_vignette")]
+layer = 0
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=572679305]
 script = ExtResource("4_o6xl0")
