@@ -82,9 +82,12 @@ func _ready() -> void:
 	# so everything built from the library (bridges, movers) uses the skin too
 	var skin := Skins.current()
 	for node in find_children("*", "GridMap"):
-		if skin != null and skin.tiles != null:
-			(node as GridMap).mesh_library = skin.tiles
-		_read_grid(node as GridMap)
+		var gm := node as GridMap
+		if skin != null:
+			if skin.tiles != null:
+				gm.mesh_library = skin.tiles
+			gm.mesh_library = skin.textured_tiles(gm.mesh_library)
+		_read_grid(gm)
 	_compute_bridge_sources()
 	_build_movers()
 	_add_goal_lights()
@@ -186,7 +189,7 @@ func _read_grid(gm: GridMap) -> void:
 					Tiles.PORTAL:
 						g["portals"].append([c, n])
 				if item in [Tiles.SOFT, Tiles.HEAVY, Tiles.SIGNAL, Tiles.SPLIT]:
-					_add_base_plate(c, ob)
+					_add_base_plate(c, ob, gm)
 					switch_tiles[k] = _extract_tile(gm, c, ob, n)
 		if item == Tiles.FRAGILE or item == Tiles.FRAGILE_CUBE:
 			_extract_fragile(gm, c, ob, n)
@@ -209,10 +212,15 @@ static func start_gravity_of(level: World) -> Vector3i:
 	return g
 
 
-func _add_base_plate(c: Vector3i, ob: Basis) -> void:
+func _add_base_plate(c: Vector3i, ob: Basis, gm: GridMap) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = base_plate_mesh
 	mi.material_override = base_plate_material
+	# A skin with tile textures puts its own floor tile under the switch
+	var skin := Skins.current()
+	if skin != null and skin.use_tile_textures and skin.floor_texture != null:
+		mi.mesh = gm.mesh_library.get_item_mesh(Tiles.FLOOR)
+		mi.material_override = null
 	mi.transform = Transform3D(ob, Vector3(c)) * Transform3D(Basis.IDENTITY, Vector3(0, -0.6, 0))
 	add_child(mi)
 
@@ -322,7 +330,18 @@ func portal_pair(k: Vector3i) -> Array:
 
 # A soft or heavy switch at face k was pressed
 func press_switch(k: Vector3i) -> void:
-	var g: Dictionary = groups[faces[k]["grid"]]
+	var gm: GridMap = faces[k]["grid"]
+	_press_group(groups[gm])
+	# A link group can press one more group with the same switch (LinkGroup.also_press)
+	var link := gm as LinkGroup
+	if link != null and not link.also_press.is_empty():
+		var other := link.get_node_or_null(link.also_press)
+		if groups.has(other) and other != gm:
+			_press_group(groups[other])
+	play_press(k)
+
+
+func _press_group(g: Dictionary) -> void:
 	match g["mode"]:
 		LinkGroup.Mode.ON:
 			g["on"] = true
@@ -330,7 +349,6 @@ func press_switch(k: Vector3i) -> void:
 			g["on"] = false
 		_:
 			g["on"] = not g["on"]
-	play_press(k)
 
 
 func break_face(k: Vector3i) -> void:
@@ -661,6 +679,9 @@ func _build_movers() -> void:
 			m["base"] = g["lift_base"]
 			var pillar := MeshInstance3D.new()
 			pillar.mesh = _pillar_mesh
+			var skin := Skins.current()
+			if skin != null:
+				pillar.material_override = skin.pillar_material(_pillar_mesh.surface_get_material(0))
 			add_child(pillar)
 			m["pillar"] = pillar
 		movers.append(m)

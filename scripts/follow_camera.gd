@@ -27,8 +27,8 @@ const TURN_TIME := 3.5
 @export_range(0.1, 30.0, 0.1, "or_greater") var void_follow_speed := 8.0
 
 # Shake: the picture moves by a random bit for a moment (see shake)
-const SHAKE_MAX := 0.23   # largest move in world units, at full strength
-const SHAKE_DECAY := 3.0  # strength lost per second
+const SHAKE_MAX := 0.55   # largest move in world units, at full strength
+const SHAKE_DECAY := 2.2  # strength lost per second
 var _shake := 0.0
 var _wind_piece: Piece
 var _wind_time := 0.0

@@ -17,6 +17,7 @@ config/icon="res://icon.svg"
 
 [autoload]
 
+Shop="*res://scripts/shop.gd"
 AnimatedBackground="*res://scenes/animated_background.tscn"
 ColorFilter="*uid://dg5n85sm0oai2"
 SaveGame="*uid://ciyekqxxdum1o"
@@ -30,6 +31,7 @@ window/size/viewport_width=1920
 window/size/viewport_height=1080
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/stretch/scale=1.25
 
 [dotnet]
 
@@ -39,6 +41,10 @@ project/assembly_name="test"
 
 version_control/plugin_name="GitPlugin"
 version_control/autoload_on_startup=true
+
+[gui]
+
+theme/custom_font="res://assets/fonts/saira/Saira-Medium.ttf"
 
 [input]
 
@@ -128,6 +134,6 @@ pause={
 
 [rendering]
 
-rendering_device/driver.windows="d3d12"
+rendering_device/driver.windows="vulkan"
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 anti_aliasing/quality/msaa_3d=2

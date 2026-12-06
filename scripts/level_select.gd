@@ -1,24 +1,24 @@
 extends Control
 
-const MAIN_SCENE := "res://scenes/main.tscn"
 
 @onready var grid: GridContainer = $VBoxContainer/Grid
 @onready var back_button: Button = $VBoxContainer/BackButton
 @onready var reset_button: Button = $VBoxContainer/ResetButton
+@onready var unlock_button: Button = $VBoxContainer/UnlockButton
+@onready var shop_panel: CanvasLayer = $ShopPanel
 
 # The first press of the reset button only asks, the second one deletes the progress
 var _reset_armed := false
+# A purchase changed which levels are unlocked while the shop was open
+var _rebuild_on_close := false
 
 
 func _ready() -> void:
-	# Load the game scene only to read its level list. It is never added
-	# to the tree, so none of its code runs, and it is freed right away.
 	# No level here, only the player's own color choice
 	ColorFilter.level_hue = 0.0
-	var scene: PackedScene = load(MAIN_SCENE)
-	var main: Game = scene.instantiate()
-	var count := main.levels.size()
-	main.free()
+	# Normally loaded while the main menu was shown, so this does not wait
+	GameScene.load_in_background()
+	var count := GameScene.level_count()
 
 	for i in count:
 		var b := Button.new()
@@ -41,8 +41,15 @@ func _ready() -> void:
 
 	back_button.mouse_entered.connect(back_button.grab_focus)
 	reset_button.mouse_entered.connect(reset_button.grab_focus)
+	unlock_button.mouse_entered.connect(unlock_button.grab_focus)
 	UiJuice.add(back_button)
 	UiJuice.add(reset_button)
+	UiJuice.add(unlock_button)
+	# All Levels is paid, see Shop
+	unlock_button.visible = not Shop.owns(Shop.ALL_LEVELS)
+	Shop.owned_changed.connect(_on_owned_changed)
+	shop_panel.opened.connect(func() -> void: $VBoxContainer.hide())
+	shop_panel.closed.connect(_on_shop_closed)
 	# Moving away from the button cancels the question
 	reset_button.focus_exited.connect(_disarm_reset)
 	if count > 0:
@@ -59,7 +66,25 @@ func _on_level_pressed(i: int) -> void:
 	Game.pending_restore = {}
 	# A new run starts, the end screen shows only the levels beaten from here on
 	RunStats.reset()
-	get_tree().change_scene_to_file(MAIN_SCENE)
+	get_tree().change_scene_to_packed(GameScene.get_scene())
+
+
+func _on_unlock_button_pressed() -> void:
+	shop_panel.open()
+
+
+# Build the buttons again with the new locks, but not under the open shop
+func _on_owned_changed() -> void:
+	if shop_panel.visible:
+		_rebuild_on_close = true
+	else:
+		get_tree().reload_current_scene()
+
+
+func _on_shop_closed() -> void:
+	$VBoxContainer.show()
+	if _rebuild_on_close:
+		get_tree().reload_current_scene()
 
 
 func _on_back_button_pressed() -> void:

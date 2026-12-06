@@ -39,6 +39,7 @@ var _light_scale := 1.0 # the game dims all lights while a piece falls out of th
 # Textured copies of the two materials, null when the texture is off
 var _textured_active: StandardMaterial3D
 var _textured_idle: StandardMaterial3D
+var _texture_scale := 1.0
 
 # Animation state ("" means idle)
 var _anim := ""
@@ -95,6 +96,7 @@ func _ready() -> void:
 	var skin := Skins.current()
 	if skin != null and skin.block_texture != null:
 		piece_texture = skin.block_texture
+		_texture_scale = skin.block_texture_scale
 		_make_textured_materials()
 	elif use_texture and piece_texture != null:
 		_make_textured_materials()
@@ -158,7 +160,7 @@ func _with_texture(base: StandardMaterial3D, tint: Color) -> StandardMaterial3D:
 	m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = false
-	m.uv1_scale = Vector3.ONE
+	m.uv1_scale = Vector3.ONE * _texture_scale
 	return m
 
 

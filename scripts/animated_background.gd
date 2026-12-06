@@ -33,11 +33,25 @@ var _scroll := Vector3.ZERO
 var _ground_direction := Vector3.ZERO
 var _bob_phase := 0.0
 
+# The skin's background picture, shown instead of the animated one (see _apply_skin)
+var _skin_picture := TextureRect.new()
+# True while a window covers the whole screen (see freeze)
+var _frozen := false
+
 @onready var _camera: Camera3D = $View/Viewport/Stage/Camera
 @onready var _stage: Node3D = $View/Viewport/Stage
 
 
 func _ready() -> void:
+	_skin_picture.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_skin_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_skin_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_skin_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skin_picture.visible = false
+	add_child(_skin_picture)
+	Skins.changed.connect(_apply_skin)
+	# Deferred: Skins is loaded after this autoload, it reads the saved choice in its own _ready
+	_apply_skin.call_deferred()
 	if minimum_block_size.x <= 0.0 or minimum_block_size.y <= 0.0 or minimum_block_size.z <= 0.0 \
 			or maximum_block_size.x < minimum_block_size.x \
 			or maximum_block_size.y < minimum_block_size.y \
@@ -202,3 +216,29 @@ func _update_haze() -> void:
 		var visibility := smoothstep(-0.5, 0.5, edge)
 		var base_haze: float = block.get_meta("base_haze")
 		block.set_instance_shader_parameter("haze", lerpf(1.0, base_haze, visibility))
+
+
+
+# Stops drawing the background while a window covers the whole screen (the shop),
+# so the GPU does not draw what nobody sees. The last picture stays.
+func freeze(on: bool) -> void:
+	_frozen = on
+	_update_drawing()
+
+
+# With a skin that has its own background, its picture covers the screen and the animated
+# background is hidden and not drawn at all
+func _apply_skin() -> void:
+	var skin := Skins.current()
+	var picture: Texture2D = skin.background if skin != null else null
+	_skin_picture.texture = picture
+	_skin_picture.visible = picture != null
+	$View.visible = picture == null
+	_update_drawing()
+
+
+# The animated background is drawn only when it is visible and no window covers it
+func _update_drawing() -> void:
+	var viewport: SubViewport = $View/Viewport
+	var drawn: bool = $View.visible and not _frozen
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if drawn else SubViewport.UPDATE_DISABLED

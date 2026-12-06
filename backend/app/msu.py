@@ -2,12 +2,14 @@
 
 import hashlib
 import hmac
+import json
 import logging
+from urllib.parse import quote
 from decimal import Decimal, InvalidOperation
 
 import httpx
 
-from . import config
+from . import config, mock_msu
 
 log = logging.getLogger("msu")
 
@@ -43,7 +45,25 @@ def msu_call(params: dict[str, str]) -> dict:
     return data
 
 
+# Znakovi koje JavaScript encodeURI ne enkoduje. MSU trazi EXTRA enkodovan kao u
+# primeru iz CitMit.pdf: encodeURI(JSON), pa jos jednom kao deo forme.
+_ENCODE_URI_SAFE = ";,/?:@&=+$-_.!~*'()#"
+
+
+def _extra(values: dict[str, str]) -> str:
+    return quote(json.dumps(values, separators=(",", ":")), safe=_ENCODE_URI_SAFE)
+
+
+# Podaci o kupcu, kao u primeru iz CitMit.pdf. 3-D Secure kod banke moze da ih trazi,
+# a igra ne zna pravi email ni telefon igraca, pa se salju test vrednosti naseg tima.
+CUSTOMER_EMAIL = "player@shtek-overflow.test"
+CUSTOMER_NAME = "Shtek Overflow Player"
+CUSTOMER_PHONE = "+381600000000"
+
+
 def create_session_token(order: dict) -> str:
+    if config.MSU_MOCK:
+        return mock_msu.create_session(order)
     data = msu_call({
         "ACTION": "SESSIONTOKEN",
         "SESSIONTYPE": "PAYMENTSESSION",
@@ -51,8 +71,16 @@ def create_session_token(order: dict) -> str:
         "AMOUNT": order["amount"],
         "CURRENCY": order["currency"],
         "CUSTOMER": order["player_id"],
+        "CUSTOMEREMAIL": CUSTOMER_EMAIL,
+        "CUSTOMERNAME": CUSTOMER_NAME,
+        "CUSTOMERPHONE": CUSTOMER_PHONE,
         "RETURNURL": f"{config.PUBLIC_BASE_URL}/pay/return",
         "LANGUAGE": "en",
+        # Kao u primeru iz CitMit.pdf. Igra ionako odustaje posle 10 min, a backend
+        # neplacene ordere proverava najvise sat vremena.
+        "SESSIONEXPIRY": "1h",
+        # Bez ovoga HPP radi PREAUTH (samo rezervacija novca), a ne naplatu
+        "EXTRA": _extra({"SALE": "YES"}),
     })
     token = data.get("sessionToken")
     if data.get("responseCode") != "00" or not token:
@@ -61,11 +89,15 @@ def create_session_token(order: dict) -> str:
 
 
 def payment_url(session_token: str) -> str:
+    if config.MSU_MOCK:
+        return mock_msu.payment_url(session_token)
     return config.MSU_PAYMENT_PAGE.rstrip("/") + "/" + session_token
 
 
 def query_transactions(merchant_payment_id: str) -> list[dict]:
     """Transakcije za order. Prazna lista znaci 'jos nista potvrdjeno'."""
+    if config.MSU_MOCK:
+        return mock_msu.query(merchant_payment_id)
     data = msu_call({"ACTION": "QUERYTRANSACTION", "MERCHANTPAYMENTID": merchant_payment_id})
     if data.get("responseCode") != "00":
         return []
@@ -105,19 +137,10 @@ def verify_signature(form: dict[str, str]) -> bool | None:
         config.MSU_SECRET_KEY,
     ])
     expected = hashlib.sha512(raw.encode("utf-8")).hexdigest()
-    got = form.get("sdSha512", "").lower()
+    # MSU salje isti potpis pod dva imena
+    got = (form.get("sdSha512") or form.get("SD_SHA512") or "").lower()
     return hmac.compare_digest(got, expected)
 
 
-# Poruke za igraca po errorCode. MSU poruke su uglavnom na turskom.
-_PLAYER_MESSAGES = {
-    "ERR20051": "Nema dovoljno sredstava na kartici.",
-    "ERR20033": "Kartica je istekla.",
-    "ERR20054": "Kartica je istekla.",
-    "ERR20082": "Pogresan CVV.",
-    "ERR30002": "3-D Secure provera nije uspela.",
-}
-
-
-def player_message(error_code: str | None) -> str:
-    return _PLAYER_MESSAGES.get(error_code or "", "Placanje nije uspelo.")
+# Poruka za igraca kad placanje ne prodje. Razlog (errorCode) mu se ne prikazuje.
+DECLINED_MESSAGE = "Placanje je odbijeno."
