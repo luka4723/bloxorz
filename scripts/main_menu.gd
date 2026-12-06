@@ -8,6 +8,9 @@ func _ready() -> void:
 		if b is Button:
 			b.mouse_entered.connect(b.grab_focus)
 			UiJuice.add(b)
+	# Under the open shop only the background shows, not these buttons
+	$ShopPanel.opened.connect(func() -> void: $VBoxContainer.hide())
+	$ShopPanel.closed.connect(func() -> void: $VBoxContainer.show())
 	# Dugme je izabrano odmah, pa meni radi i sa tastaturom (strelice + Enter)
 	$VBoxContainer/PlayButton.grab_focus()
 

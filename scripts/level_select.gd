@@ -52,6 +52,7 @@ func _ready() -> void:
 	# All Levels is paid, see Shop
 	unlock_button.visible = not Shop.owns(Shop.ALL_LEVELS)
 	Shop.owned_changed.connect(_on_owned_changed)
+	shop_panel.opened.connect(func() -> void: $VBoxContainer.hide())
 	shop_panel.closed.connect(_on_shop_closed)
 	# Moving away from the button cancels the question
 	reset_button.focus_exited.connect(_disarm_reset)
@@ -85,6 +86,7 @@ func _on_owned_changed() -> void:
 
 
 func _on_shop_closed() -> void:
+	$VBoxContainer.show()
 	if _rebuild_on_close:
 		get_tree().reload_current_scene()
 

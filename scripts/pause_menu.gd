@@ -21,6 +21,9 @@ func _ready() -> void:
 	_update_locks()
 	Shop.owned_changed.connect(_update_locks)
 	Shop.purchase_finished.connect(_on_purchase_finished)
+	# Under the open shop only the blurred game shows, not this menu
+	shop_panel.opened.connect(_show_menu.bind(false))
+	shop_panel.closed.connect(_show_menu.bind(true))
 	hide()
 
 
@@ -54,10 +57,11 @@ func _update_locks() -> void:
 	retro_check_box.set_pressed_no_signal(Skins.active())
 
 
-# Whoever buys Retro Mode wants to see it: turn it on, it shows after resume
+# Buying Retro Mode only unlocks the checkbox, the player turns it on. A choice saved
+# from before it was paid is dropped, so the checkbox starts unchecked.
 func _on_purchase_finished(product_id: String) -> void:
 	if product_id == Shop.RETRO:
-		Skins.set_retro(true)
+		Skins.set_retro(false)
 		_update_locks()
 
 
@@ -77,6 +81,11 @@ func _on_main_menu_button_pressed() -> void:
 
 func _on_shop_button_pressed() -> void:
 	shop_panel.open()
+
+
+func _show_menu(on: bool) -> void:
+	$Dim.visible = on
+	$VBoxContainer.visible = on
 
 
 func _on_hue_slider_value_changed(value: float) -> void:
