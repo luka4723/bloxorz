@@ -6,6 +6,7 @@ func _ready() -> void:
 	for b in $VBoxContainer.get_children():
 		if b is Button:
 			b.mouse_entered.connect(b.grab_focus)
+			UiJuice.add(b)
 	# Show the saved color shift
 	hue_slider.value = ColorFilter.hue
 	# Show the saved choice, without the signal reloading the level

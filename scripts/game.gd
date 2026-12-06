@@ -387,12 +387,14 @@ func on_landed(p: Piece) -> void:
 		if item == Tiles.FRAGILE or item == Tiles.FRAGILE_CUBE:
 			# Fragile tiles only break under the full block standing upright
 			world.break_face(k)
+			cam.shake(0.3)
 			start_fall(p)
 			return
 		if item == Tiles.GOAL:
 			win()
 			return
 		if item == Tiles.SPLIT and split(p, k):
+			world.play_press(k)
 			refresh_world()
 			return
 
@@ -400,6 +402,10 @@ func on_landed(p: Piece) -> void:
 		var item := world.item_at(k)
 		if item == Tiles.SOFT or (item == Tiles.HEAVY and full_standing):
 			world.press_switch(k)
+			if item == Tiles.HEAVY:
+				cam.shake(0.25)
+		elif item == Tiles.SIGNAL and p.is_small():
+			world.play_press(k)
 
 	try_merge(p)
 	refresh_world()
@@ -445,6 +451,11 @@ func refresh_world() -> void:
 		if p.is_small():
 			held.append(GridMath.face_key(p.cells[0], p.gravity))
 	world.update_bridges(held)
+	# Fragile tiles stop floating under a piece
+	var resting: Array[Vector3i] = []
+	for p in pieces:
+		resting.append_array(world.resting_faces(p.cells, p.gravity))
+	world.set_occupied(resting)
 	for p in pieces.duplicate():
 		if not p.is_animating() and not p.carried and not world.supported(p.cells, p.gravity):
 			start_fall(p)
@@ -554,6 +565,8 @@ func respawn(p: Piece) -> void:
 
 	# Lying half on something and half over nothing, it tips over or falls on as usual
 	var landed := func() -> void:
+		cam.shake(0.8)
+		p.play_land_squash(true)
 		if _light_tween != null:
 			_light_tween.kill()
 		light_level = 1.0
@@ -561,7 +574,7 @@ func respawn(p: Piece) -> void:
 			on_landed(p)
 		else:
 			start_fall(p)
-	p.play_land(target, end_basis, RESPAWN_TIME, landed, grow, RESPAWN_DELAY)
+	p.play_land(target, end_basis, RESPAWN_TIME, landed, grow, RESPAWN_DELAY, true)
 	cam.follow_transition()
 	fade_lights(1.0, RESPAWN_TIME, Tween.EASE_OUT, RESPAWN_DELAY, Piece.LAND_SHARPNESS)
 

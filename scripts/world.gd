@@ -46,6 +46,29 @@ var _see_through: Array[Dictionary] = []
 var _ghost_material: StandardMaterial3D
 @export var see_through_color := Color(0.91, 0.93, 0.76, 0.25)
 
+# Fragile tiles float a little and fall when they break, see _extract_fragile
+const FRAGILE_FLOAT := 0.12       # how far they sink while floating, in cells
+const FRAGILE_FLOAT_SPEED := 2.5  # radians per second, about 2.5 s for one float
+const FRAGILE_DROP := 8.0         # how far a broken tile falls before it disappears
+const FRAGILE_DROP_TIME := 0.9
+
+const FRAGILE_DIP := 0.1         # how far a tile dips for a moment when a piece lands on it
+const FRAGILE_DIP_TIME := 0.3
+const FRAGILE_SETTLE := 0.03     # how much lower it stays while a piece rests on it
+
+const SWITCH_PRESS_DEPTH := 0.08     # how far a switch sinks when it is pressed
+const FLASH_COLOR := Color(0.94, 0.16, 0.5) # magenta, for switch flashes and the goal glow
+const GOAL_PULSE_SPEED := 2.0        # radians per second
+# Face key -> { "node", "home", "up", "tween" }, switches as nodes of their own (see play_press)
+var switch_tiles := {}
+var _goal_lights: Array[OmniLight3D] = []
+
+# [GridMap, cell] -> { "node", "home", "up", "phase", "offset", "broken", "tween" }
+var fragile_tiles := {}
+# [GridMap, cell] of the tiles a piece rests on, they stop floating (see set_occupied)
+var _occupied := {}
+var _float_time := 0.0
+
 func _ready() -> void:
 	# A skin with its own tiles replaces the tile library before the grids are read,
 	# so everything built from the library (bridges, movers) uses the skin too
@@ -56,6 +79,7 @@ func _ready() -> void:
 		_read_grid(node as GridMap)
 	_compute_bridge_sources()
 	_build_movers()
+	_add_goal_lights()
 
 
 func _read_grid(gm: GridMap) -> void:
@@ -151,6 +175,9 @@ func _read_grid(gm: GridMap) -> void:
 						g["targets"]["B"] = [c, n]
 				if item in [Tiles.SOFT, Tiles.HEAVY, Tiles.SIGNAL, Tiles.SPLIT]:
 					_add_base_plate(c, ob)
+					switch_tiles[k] = _extract_tile(gm, c, ob, n)
+		if item == Tiles.FRAGILE or item == Tiles.FRAGILE_CUBE:
+			_extract_fragile(gm, c, ob, n)
 
 
 func _add_base_plate(c: Vector3i, ob: Basis) -> void:
@@ -262,6 +289,7 @@ func press_switch(k: Vector3i) -> void:
 			g["on"] = false
 		_:
 			g["on"] = not g["on"]
+	play_press(k)
 
 
 func break_face(k: Vector3i) -> void:
@@ -290,13 +318,19 @@ func break_face(k: Vector3i) -> void:
 	for fk in removed:
 		faces.erase(fk)
 	solid.erase(c)
-	gm.set_cell_item(c, GridMap.INVALID_CELL_ITEM)
+	if fragile_tiles.has([gm, c]):
+		_drop_fragile(fragile_tiles[[gm, c]])
+	else:
+		gm.set_cell_item(c, GridMap.INVALID_CELL_ITEM)
 
 
 # Puts back every fragile tile broken since the last call (used on respawn)
 func restore_broken_tiles() -> void:
 	for t in broken:
 		(t["grid"] as GridMap).set_cell_item(t["cell"], t["item"], t["ori"])
+		var key := [t["grid"], t["cell"]]
+		if fragile_tiles.has(key):
+			_return_fragile(fragile_tiles[key])
 		for fk in t["faces"]:
 			faces[fk] = t["faces"][fk]
 		if t["solid"] != null:
@@ -796,3 +830,143 @@ func hidden_count(points: Array[Vector3], o: Vector3) -> int:
 		if not tiles_between(one, o).is_empty():
 			n += 1
 	return n
+
+# ---------------------------------------------------------------- fragile tiles
+
+func _extract_tile(gm: GridMap, c: Vector3i, ob: Basis, n: Vector3i) -> Dictionary:
+	var lib := gm.mesh_library
+	var item := gm.get_cell_item(c)
+	var mi := MeshInstance3D.new()
+	mi.mesh = lib.get_item_mesh(item)
+	add_child(mi)
+	var home := Transform3D(ob, Vector3(c)) * lib.get_item_mesh_transform(item)
+	mi.transform = home
+	gm.set_cell_item(c, GridMap.INVALID_CELL_ITEM)
+	# up: away from the face the piece stands on
+	return { "node": mi, "home": home, "up": -Vector3(n), "tween": null }
+
+
+func _extract_fragile(gm: GridMap, c: Vector3i, ob: Basis, n: Vector3i) -> void:
+	var t := _extract_tile(gm, c, ob, n)
+	# Every tile floats in its own rhythm
+	t.merge({ "phase": randf() * TAU, "offset": 0.0, "broken": false, "dip": 0.0 })
+	fragile_tiles[[gm, c]] = t
+
+
+# Face keys pieces rest on, the fragile tiles under them stop floating
+# Face keys pieces rest on, the fragile tiles under them stop floating and give a little
+func set_occupied(keys: Array[Vector3i]) -> void:
+	var before := _occupied
+	_occupied = {}
+	for k in keys:
+		if not faces.has(k):
+			continue
+		var key := [faces[k]["grid"], faces[k]["cell"]]
+		_occupied[key] = true
+		# A piece just landed on this tile, it dips under the weight
+		if bridges_ready and not before.has(key) and fragile_tiles.has(key):
+			fragile_tiles[key]["dip"] = 1.0
+
+
+func _process(delta: float) -> void:
+	_float_time += delta
+	for key in fragile_tiles:
+		var t: Dictionary = fragile_tiles[key]
+		if t["broken"]:
+			continue
+		# Only below the home position (sin - 1 is 0 to -2), so a tile never pushes into a piece
+		var goal := 0.0
+		if _occupied.has(key):
+			# Under a piece: a dip when it lands, then a little lower than home
+			goal = -FRAGILE_SETTLE - t["dip"] * FRAGILE_DIP
+		else:
+			goal = (sin(_float_time * FRAGILE_FLOAT_SPEED + t["phase"]) - 1.0) * 0.5 * FRAGILE_FLOAT
+		t["dip"] = maxf(t["dip"] - delta / FRAGILE_DIP_TIME, 0.0)
+		t["offset"] = lerpf(t["offset"], goal, 1.0 - exp(-12.0 * delta))
+		var home: Transform3D = t["home"]
+		var up: Vector3 = t["up"]
+		(t["node"] as Node3D).transform = Transform3D(home.basis, home.origin + up * t["offset"])
+	# The goals glow softly, so it is always clear where to go
+	var pulse := 0.5 + 0.5 * sin(_float_time * GOAL_PULSE_SPEED)
+	for l in _goal_lights:
+		l.light_energy = lerpf(0.2, 1.2, pulse)
+
+
+func _drop_fragile(t: Dictionary) -> void:
+	t["broken"] = true
+	var node: Node3D = t["node"]
+	if not bridges_ready:
+		# A saved state is being restored (undo), the tile is just gone
+		node.hide()
+		return
+	var home: Transform3D = t["home"]
+	var up: Vector3 = t["up"]
+	var spin := Vector3(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5), randf_range(-1.5, 1.5))
+	var tw := create_tween().set_parallel()
+	tw.tween_property(node, "position", home.origin - up * FRAGILE_DROP, FRAGILE_DROP_TIME) \
+				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(node, "rotation", node.rotation + spin, FRAGILE_DROP_TIME)
+	tw.chain().tween_callback(node.hide)
+	t["tween"] = tw
+
+
+# Puts a broken tile back in place (used on respawn)
+func _return_fragile(t: Dictionary) -> void:
+	if t["tween"] != null:
+		(t["tween"] as Tween).kill()
+	t["tween"] = null
+	t["broken"] = false
+	t["offset"] = 0.0
+	t["dip"] = 0.0
+	var node: Node3D = t["node"]
+	node.transform = t["home"]
+	node.show()
+
+
+# ---------------------------------------------------------------- switches and goals
+
+# The switch at face k sinks, springs back and flashes. Only visual.
+func play_press(k: Vector3i) -> void:
+	if not bridges_ready or not switch_tiles.has(k):
+		return # restoring a saved state (undo), or not a switch
+	var t: Dictionary = switch_tiles[k]
+	var node: Node3D = t["node"]
+	var home: Transform3D = t["home"]
+	var up: Vector3 = t["up"]
+	if t["tween"] != null:
+		(t["tween"] as Tween).kill()
+	node.transform = home
+	var tw := create_tween()
+	tw.tween_property(node, "position", home.origin - up * SWITCH_PRESS_DEPTH, 0.06) \
+					.set_ease(Tween.EASE_OUT)
+	tw.tween_property(node, "position", home.origin, 0.4) \
+					.set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	t["tween"] = tw
+
+	var light := OmniLight3D.new()
+	light.light_color = FLASH_COLOR
+	light.omni_range = 2.5
+	light.light_energy = 0.0
+	light.position = home.origin + up * 0.4
+	add_child(light)
+	var lt := create_tween()
+	lt.tween_property(light, "light_energy", 3.0, 0.05)
+	lt.tween_property(light, "light_energy", 0.0, 0.45)
+	lt.tween_callback(light.queue_free)
+
+
+# A softly pulsing light above every goal face (see _process)
+func _add_goal_lights() -> void:
+	for k in faces:
+		if faces[k]["item"] != Tiles.GOAL:
+			continue
+		var c: Vector3i = faces[k]["cell"]
+		var n := Vector3(k - c * 2)
+		# On a cube the piece stands outside the cell, on a plate inside it
+		var out := n if solid.has(c) else -n
+		var l := OmniLight3D.new()
+		l.light_color = FLASH_COLOR
+		l.omni_range = 2.0
+		l.position = Vector3(k) * 0.5 + out * 0.5
+		add_child(l)
+		_goal_lights.append(l)
