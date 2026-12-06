@@ -48,5 +48,8 @@ Ako igrač zatvori tab pre povratka, `GET /api/orders/{orderId}` sam pita MSU (n
 
 - `MERCHANTPASSWORD` i `MSU_SECRET_KEY` postoje samo u `.env`, a `.env` se ne commituje.
 - Ako `MSU_SECRET_KEY` nije podešen, potpis `sdSha512` se ne proverava. Plaćanje se i dalje potvrđuje preko `QUERYTRANSACTION`.
+- Test okruženje i kredencijali za hakaton su u `docs/CitMit.pdf` (API `entegrasyon.asseco-see.com.tr/msu/api/v2`, HPP `…/chipcard/pay3d/{sessionToken}`). Test kartica: MC `5200190005138652`, 12/40, CVV `000`.
+- `MERCHANTPAYMENTID` je `shtek-overflow-` + 16 hex znakova (31 ukupno). Oznaka tima razlikuje naše uplate od tuđih na deljenom test nalogu. Ograničenje od 20 znakova iz `CitMit.pdf` važi samo za Raiffeisen banku, a naš nalog ide preko Halk banke.
+- Proba 6. 12. 2026: MSU prihvata `RETURNURL` na `http://localhost:8000`, a `SESSIONTOKEN` ne traži email, ime ni telefon kupca.
 - MSU mora da vidi `PUBLIC_BASE_URL` iz browsera igrača. Ako ne prihvata `localhost`, koristiti tunel (`cloudflared tunnel --url http://localhost:8000`) i njegov URL upisati u `PUBLIC_BASE_URL`.
 - Baza je fajl `payments.db` (SQLite) i pravi se sama pri pokretanju.

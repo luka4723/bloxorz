@@ -2,7 +2,9 @@
 
 import hashlib
 import hmac
+import json
 import logging
+from urllib.parse import quote
 from decimal import Decimal, InvalidOperation
 
 import httpx
@@ -43,6 +45,22 @@ def msu_call(params: dict[str, str]) -> dict:
     return data
 
 
+# Znakovi koje JavaScript encodeURI ne enkoduje. MSU trazi EXTRA enkodovan kao u
+# primeru iz CitMit.pdf: encodeURI(JSON), pa jos jednom kao deo forme.
+_ENCODE_URI_SAFE = ";,/?:@&=+$-_.!~*'()#"
+
+
+def _extra(values: dict[str, str]) -> str:
+    return quote(json.dumps(values, separators=(",", ":")), safe=_ENCODE_URI_SAFE)
+
+
+# Podaci o kupcu, kao u primeru iz CitMit.pdf. 3-D Secure kod banke moze da ih trazi,
+# a igra ne zna pravi email ni telefon igraca, pa se salju test vrednosti naseg tima.
+CUSTOMER_EMAIL = "player@shtek-overflow.test"
+CUSTOMER_NAME = "Shtek Overflow Player"
+CUSTOMER_PHONE = "+381600000000"
+
+
 def create_session_token(order: dict) -> str:
     if config.MSU_MOCK:
         return mock_msu.create_session(order)
@@ -53,8 +71,16 @@ def create_session_token(order: dict) -> str:
         "AMOUNT": order["amount"],
         "CURRENCY": order["currency"],
         "CUSTOMER": order["player_id"],
+        "CUSTOMEREMAIL": CUSTOMER_EMAIL,
+        "CUSTOMERNAME": CUSTOMER_NAME,
+        "CUSTOMERPHONE": CUSTOMER_PHONE,
         "RETURNURL": f"{config.PUBLIC_BASE_URL}/pay/return",
         "LANGUAGE": "en",
+        # Kao u primeru iz CitMit.pdf. Igra ionako odustaje posle 10 min, a backend
+        # neplacene ordere proverava najvise sat vremena.
+        "SESSIONEXPIRY": "1h",
+        # Bez ovoga HPP radi PREAUTH (samo rezervacija novca), a ne naplatu
+        "EXTRA": _extra({"SALE": "YES"}),
     })
     token = data.get("sessionToken")
     if data.get("responseCode") != "00" or not token:
@@ -111,7 +137,8 @@ def verify_signature(form: dict[str, str]) -> bool | None:
         config.MSU_SECRET_KEY,
     ])
     expected = hashlib.sha512(raw.encode("utf-8")).hexdigest()
-    got = form.get("sdSha512", "").lower()
+    # MSU salje isti potpis pod dva imena
+    got = (form.get("sdSha512") or form.get("SD_SHA512") or "").lower()
     return hmac.compare_digest(got, expected)
 
 

@@ -20,6 +20,9 @@ STATUS_CHECK_INTERVAL_S = 5
 PENDING_RECHECK_MAX_AGE_S = 3600
 
 PLAYER_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
+# Oznaka tima na pocetku MERCHANTPAYMENTID: test nalog dele svi timovi na hakatonu
+# (payten-info.md, deo 9), pa se po njoj nase uplate vide na portalu.
+ORDER_ID_PREFIX = "shtek-overflow-"
 
 
 @asynccontextmanager
@@ -74,7 +77,9 @@ def create_order(body: OrderCreate):
     if is_unlock(body.productId) and body.productId in db.paid_product_ids(body.playerId):
         raise HTTPException(409, "Vec kupljeno")
 
-    order_id = uuid.uuid4().hex  # = MERCHANTPAYMENTID, 32 znaka
+    # = MERCHANTPAYMENTID, 31 znak. Preporuka MSU je do 40. Ogranicenje od 20 znakova
+    # iz CitMit.pdf vazi samo za Raiffeisen banku, a nas nalog ide preko Halk banke.
+    order_id = ORDER_ID_PREFIX + uuid.uuid4().hex[:16]
     db.create_order(order_id, body.playerId, body.productId, product["price"], product["currency"])
     order = db.get_order(order_id)
 
@@ -128,6 +133,12 @@ def _page(title: str, text: str, status_code: int = 200) -> HTMLResponse:
 
 
 def _handle_return(form: dict[str, str]) -> HTMLResponse:
+    # Samo imena polja, bez vrednosti (mogu biti delovi kartice)
+    log.info("RETURNURL: merchantPaymentId=%s responseCode=%s errorCode=%s responseMsg=%s transactionType=%s polja=%s",
+             form.get("merchantPaymentId"), form.get("responseCode"), form.get("errorCode"),
+             form.get("responseMsg"), form.get("transactionType"), sorted(form))
+    # Odgovor banke (NUMCODE, ERRORCODE...), bez podataka kartice. Pomaze kad MSU samo kaze "Declined".
+    log.info("RETURNURL: bankResponseExtras=%s", form.get("bankResponseExtras"))
     order = db.get_order(form.get("merchantPaymentId", ""))
     if not order:
         return _page("Nepoznata porudzbina", "Vrati se u igru.", 404)
@@ -156,7 +167,10 @@ def _handle_return(form: dict[str, str]) -> HTMLResponse:
     return _page("Placanje je odbijeno", "Vrati se u igru.")
 
 
-@app.post("/pay/return", response_class=HTMLResponse)
+# MSU vraca browser POST formom, ali za svaki slucaj prima i GET (polja u URL-u)
+@app.api_route("/pay/return", methods=["GET", "POST"], response_class=HTMLResponse)
 async def pay_return(request: Request):
-    form = {k: str(v) for k, v in (await request.form()).items()}
+    form = {k: str(v) for k, v in request.query_params.items()}
+    if request.method == "POST":
+        form.update({k: str(v) for k, v in (await request.form()).items()})
     return await run_in_threadpool(_handle_return, form)
