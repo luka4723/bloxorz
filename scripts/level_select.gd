@@ -1,6 +1,5 @@
 extends Control
 
-const MAIN_SCENE := "res://scenes/main.tscn"
 
 @onready var grid: GridContainer = $VBoxContainer/Grid
 @onready var back_button: Button = $VBoxContainer/BackButton
@@ -11,14 +10,11 @@ var _reset_armed := false
 
 
 func _ready() -> void:
-	# Load the game scene only to read its level list. It is never added
-	# to the tree, so none of its code runs, and it is freed right away.
 	# No level here, only the player's own color choice
 	ColorFilter.level_hue = 0.0
-	var scene: PackedScene = load(MAIN_SCENE)
-	var main: Game = scene.instantiate()
-	var count := main.levels.size()
-	main.free()
+	# Normally loaded while the main menu was shown, so this does not wait
+	GameScene.load_in_background()
+	var count := GameScene.level_count()
 
 	for i in count:
 		var b := Button.new()
@@ -59,7 +55,7 @@ func _on_level_pressed(i: int) -> void:
 	Game.pending_restore = {}
 	# A new run starts, the end screen shows only the levels beaten from here on
 	RunStats.reset()
-	get_tree().change_scene_to_file(MAIN_SCENE)
+	get_tree().change_scene_to_packed(GameScene.get_scene())
 
 
 func _on_back_button_pressed() -> void:
