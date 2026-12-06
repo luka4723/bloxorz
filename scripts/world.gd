@@ -23,6 +23,10 @@ extends Node3D
 # for levels where the default view looks at the start from behind a wall
 @export_range(-1, 2) var start_view_turns := 0
 
+# This level's palette: how far the hue of the whole picture is turned (0 to 1, like the
+# color slider in the pause menu, which is added on top)
+@export_range(0.0, 1.0, 0.01) var hue_shift := 0.0
+
 # face key -> { "item": int, "grid": GridMap, "cell": Vector3i }
 var faces := {}
 # cell -> { "item": int, "grid": GridMap } for cubes, pieces can never enter these cells
@@ -72,6 +76,7 @@ var _float_time := 0.0
 func _ready() -> void:
 	# A skin with its own tiles replaces the tile library before the grids are read,
 	# so everything built from the library (bridges, movers) uses the skin too
+	ColorFilter.level_hue = hue_shift
 	var skin := Skins.current()
 	for node in find_children("*", "GridMap"):
 		if skin != null and skin.tiles != null:

@@ -13,6 +13,8 @@ var _reset_armed := false
 func _ready() -> void:
 	# Load the game scene only to read its level list. It is never added
 	# to the tree, so none of its code runs, and it is freed right away.
+	# No level here, only the player's own color choice
+	ColorFilter.level_hue = 0.0
 	var scene: PackedScene = load(MAIN_SCENE)
 	var main: Game = scene.instantiate()
 	var count := main.levels.size()
@@ -31,6 +33,8 @@ func _ready() -> void:
 			if SaveGame.is_completed(i):
 				# Completed levels have a magenta number
 				b.add_theme_color_override("font_color", Color("f0287f"))
+				# Also while chosen, else the theme's dark focus color would hide that it is completed
+				b.add_theme_color_override("font_focus_color", Color("f0287f"))
 		b.pressed.connect(_on_level_pressed.bind(i))
 		grid.add_child(b)
 		UiJuice.add(b)
@@ -74,4 +78,4 @@ func _on_reset_button_pressed() -> void:
 
 func _disarm_reset() -> void:
 	_reset_armed = false
-	reset_button.text = "Obriši napredak"
+	reset_button.text = "Reset Progress"
