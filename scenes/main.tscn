@@ -44,6 +44,7 @@ mesh = SubResource("QuadMesh_outline")
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=572679305]
 script = ExtResource("4_o6xl0")
+visible = false
 
 [node name="Controls" type="Label" parent="HUD" unique_id=131842375]
 offset_left = 12.0
