@@ -1,0 +1,111 @@
+[gd_scene format=3 uid="uid://co32ajfmau5cx"]
+
+[ext_resource type="Script" uid="uid://dpg6kjv16eum7" path="res://scripts/sound_effects.gd" id="1_sfx"]
+[ext_resource type="AudioStream" uid="uid://be5vget2mhjxn" path="res://assets/audio/sfx/menuswitch.wav" id="2_i2yjr"]
+[ext_resource type="AudioStream" uid="uid://dxbefyfevtciw" path="res://assets/audio/sfx/playermove1.wav" id="2_x4e6e"]
+[ext_resource type="AudioStream" uid="uid://bi0c3p7y3024t" path="res://assets/audio/sfx/menuselect.wav" id="3_bnqvp"]
+[ext_resource type="AudioStream" uid="uid://c3g67qc6ntdq8" path="res://assets/audio/sfx/playermove2.wav" id="3_pth52"]
+[ext_resource type="AudioStream" uid="uid://f7rx6hovcrmj" path="res://assets/audio/sfx/playermove3.wav" id="4_itsps"]
+[ext_resource type="AudioStream" uid="uid://daksk1iq31v4d" path="res://assets/audio/sfx/level complete.wav" id="5_7cule"]
+[ext_resource type="AudioStream" uid="uid://cqpvuxqmeaai4" path="res://assets/audio/sfx/playermove4.wav" id="5_os2ds"]
+[ext_resource type="AudioStream" uid="uid://bji500eyh6tqi" path="res://assets/audio/sfx/playermove5.wav" id="6_7wx87"]
+[ext_resource type="AudioStream" uid="uid://dwed0pn2hk0l0" path="res://assets/audio/sfx/playerdrop1.wav" id="7_os2ds"]
+[ext_resource type="AudioStream" uid="uid://mj8u0ye3yeuo" path="res://assets/audio/sfx/playerdrop2.wav" id="8_7wx87"]
+[ext_resource type="AudioStream" uid="uid://bcmbbivgttjah" path="res://assets/audio/sfx/Thump Edited.wav" id="9_7wx87"]
+[ext_resource type="AudioStream" uid="uid://d51ev4wmihji" path="res://assets/audio/sfx/bodyfall thump over motorbike seat Parking Space.flac Edited.wav" id="10_uettg"]
+[ext_resource type="AudioStream" uid="uid://28x8lh6blg6x" path="res://assets/audio/sfx/Woosh - Plastic Tray 4.wav" id="13_12gk6"]
+[ext_resource type="AudioStream" uid="uid://bato7cihjgou2" path="res://assets/audio/sfx/Woosh.mp3" id="14_12gk6"]
+[ext_resource type="AudioStream" uid="uid://djjikvncpl5n0" path="res://assets/audio/sfx/Woosh_long_2.wav" id="14_rm248"]
+[ext_resource type="AudioStream" uid="uid://1b5pka0sjmi5" path="res://assets/audio/sfx/bridge open.wav" id="16_rm248"]
+[ext_resource type="AudioStream" uid="uid://c0l1pi114iy2y" path="res://assets/audio/sfx/bridge close.wav" id="17_0icq8"]
+[ext_resource type="AudioStream" uid="uid://cb30wio4sfehw" path="res://assets/audio/sfx/Woosh_Low_Short_01.wav Edited.wav" id="17_tston"]
+[ext_resource type="AudioStream" uid="uid://bln6d8t8u3w1v" path="res://assets/audio/sfx/button4.wav" id="18_ii6t5"]
+[ext_resource type="AudioStream" uid="uid://c7meteio3tmk0" path="res://assets/audio/sfx/Lightswitch 3.wav" id="18_tston"]
+[ext_resource type="AudioStream" uid="uid://c6xt6uep601nu" path="res://assets/audio/sfx/teleport.wav" id="22_nkyjo"]
+
+[sub_resource type="AudioStreamSynchronized" id="AudioStreamSynchronized_1kbo4"]
+stream_count = 2
+stream_0/stream = ExtResource("14_12gk6")
+stream_0/volume = -10.54
+stream_1/stream = ExtResource("5_7cule")
+stream_1/volume = 5.17
+
+[sub_resource type="AudioStreamRandomizer" id="AudioStreamRandomizer_iao85"]
+streams_count = 5
+stream_0/stream = ExtResource("2_x4e6e")
+stream_1/stream = ExtResource("3_pth52")
+stream_2/stream = ExtResource("4_itsps")
+stream_3/stream = ExtResource("5_os2ds")
+stream_4/stream = ExtResource("6_7wx87")
+
+[sub_resource type="AudioStreamRandomizer" id="AudioStreamRandomizer_7wx87"]
+streams_count = 2
+stream_0/stream = ExtResource("7_os2ds")
+stream_1/stream = ExtResource("8_7wx87")
+
+[sub_resource type="AudioStreamSynchronized" id="AudioStreamSynchronized_os2ds"]
+stream_count = 3
+stream_0/stream = SubResource("AudioStreamRandomizer_7wx87")
+stream_0/volume = 0.0
+stream_1/stream = ExtResource("9_7wx87")
+stream_1/volume = -8.44
+stream_2/stream = ExtResource("10_uettg")
+stream_2/volume = -6.61
+
+[sub_resource type="AudioStreamRandomizer" id="AudioStreamRandomizer_i2yjr"]
+random_pitch = 1.2171441
+random_volume_offset_db = 3.28
+streams_count = 1
+stream_0/stream = ExtResource("13_12gk6")
+
+[sub_resource type="AudioStreamRandomizer" id="AudioStreamRandomizer_nkyjo"]
+random_pitch = 1.1453855
+streams_count = 1
+stream_0/stream = ExtResource("17_tston")
+
+[sub_resource type="AudioStreamSynchronized" id="AudioStreamSynchronized_00bif"]
+stream_count = 3
+stream_0/stream = ExtResource("2_i2yjr")
+stream_0/volume = 12.0
+stream_1/stream = ExtResource("18_ii6t5")
+stream_1/volume = -9.5
+stream_2/stream = ExtResource("18_tston")
+stream_2/volume = 0.0
+
+[sub_resource type="AudioStreamSynchronized" id="AudioStreamSynchronized_split"]
+stream_count = 2
+stream_0/stream = ExtResource("22_nkyjo")
+stream_0/volume = 0.0
+stream_1/stream = SubResource("AudioStreamSynchronized_00bif")
+stream_1/volume = -1.1
+
+[node name="SoundEffects" type="Node" unique_id=726255514]
+process_mode = 3
+script = ExtResource("1_sfx")
+menu_change = ExtResource("2_i2yjr")
+menu_change_volume_db = -15.900000000000006
+menu_select = ExtResource("3_bnqvp")
+menu_select_volume_db = -22.5
+level_end = SubResource("AudioStreamSynchronized_1kbo4")
+level_end_volume_db = -10.799999999999995
+player_move = SubResource("AudioStreamRandomizer_iao85")
+player_move_volume_db = -15.0
+hard_landing = SubResource("AudioStreamSynchronized_os2ds")
+hard_landing_volume_db = -14.0
+hard_landing_min_air_time = 0.4
+void_fall = ExtResource("14_rm248")
+void_fall_volume_db = -11.400000000000006
+camera_turn = SubResource("AudioStreamRandomizer_i2yjr")
+camera_turn_volume_db = -12.0
+piece_switch = SubResource("AudioStreamRandomizer_nkyjo")
+piece_switch_volume_db = -23.799999999999997
+button_activate = SubResource("AudioStreamSynchronized_00bif")
+button_activate_volume_db = -18.6
+bridge_open = ExtResource("16_rm248")
+bridge_open_volume_db = -18.0
+bridge_close = ExtResource("17_0icq8")
+bridge_close_volume_db = -18.0
+split_teleport = SubResource("AudioStreamSynchronized_split")
+split_teleport_volume_db = -17.5
+portal_teleport = ExtResource("22_nkyjo")
+portal_teleport_volume_db = -17.5

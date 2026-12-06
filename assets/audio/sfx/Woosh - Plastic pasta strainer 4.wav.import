@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://jwfrwnu54x2e"
+path="res://.godot/imported/Woosh - Plastic pasta strainer 4.wav-db65493a058b7fd427ebc7e2db3e503f.sample"
+
+[deps]
+
+source_file="res://assets/audio/sfx/Woosh - Plastic pasta strainer 4.wav"
+dest_files=["res://.godot/imported/Woosh - Plastic pasta strainer 4.wav-db65493a058b7fd427ebc7e2db3e503f.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

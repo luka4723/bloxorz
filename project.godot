@@ -21,6 +21,8 @@ AnimatedBackground="*res://scenes/animated_background.tscn"
 ColorFilter="*uid://dg5n85sm0oai2"
 SaveGame="*uid://ciyekqxxdum1o"
 Skins="*uid://cptjmgs77qvxk"
+Music="*res://scenes/music.tscn"
+SoundEffects="*res://scenes/sound_effects.tscn"
 
 [display]
 
