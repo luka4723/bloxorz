@@ -1034,11 +1034,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		restart()
 		return
 	if event.is_action_pressed("next_level"):
-		# Skipping ahead is only for levels the player may already play (see Shop, All Levels)
+		# Skipping ahead is only for levels the player may already play (see Shop, All Levels),
+		# on a locked one the key does nothing
 		if SaveGame.is_unlocked((level_index + 1) % levels.size()):
 			next_level()
-		else:
-			notice.emit("Nivo je zaključan")
 		return
 	if event.is_action_pressed("copy_state"):
 		DisplayServer.clipboard_set(copy_text())
