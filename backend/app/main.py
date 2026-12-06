@@ -150,9 +150,10 @@ def _handle_return(form: dict[str, str]) -> HTMLResponse:
         # Banka jos nije potvrdila (moze trajati do 180 s). Igra ce nastaviti da proverava.
         return _page("Placanje se obradjuje", "Vrati se u igru.")
 
-    message = msu.player_message(form.get("errorCode"))
-    db.mark_failed(order["id"], message)
-    return _page("Placanje odbijeno", f"{message} Vrati se u igru.")
+    # Igrac vidi samo da je odbijeno, razlog ostaje u logu
+    log.info("Order %s odbijen: errorCode=%s", order["id"], form.get("errorCode"))
+    db.mark_failed(order["id"], msu.DECLINED_MESSAGE)
+    return _page("Placanje je odbijeno", "Vrati se u igru.")
 
 
 @app.post("/pay/return", response_class=HTMLResponse)

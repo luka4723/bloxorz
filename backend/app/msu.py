@@ -115,15 +115,5 @@ def verify_signature(form: dict[str, str]) -> bool | None:
     return hmac.compare_digest(got, expected)
 
 
-# Poruke za igraca po errorCode. MSU poruke su uglavnom na turskom.
-_PLAYER_MESSAGES = {
-    "ERR20051": "Nema dovoljno sredstava na kartici.",
-    "ERR20033": "Kartica je istekla.",
-    "ERR20054": "Kartica je istekla.",
-    "ERR20082": "Pogresan CVV.",
-    "ERR30002": "3-D Secure provera nije uspela.",
-}
-
-
-def player_message(error_code: str | None) -> str:
-    return _PLAYER_MESSAGES.get(error_code or "", "Placanje nije uspelo.")
+# Poruka za igraca kad placanje ne prodje. Razlog (errorCode) mu se ne prikazuje.
+DECLINED_MESSAGE = "Placanje je odbijeno."
