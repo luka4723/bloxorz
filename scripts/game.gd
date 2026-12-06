@@ -187,6 +187,8 @@ func _ready() -> void:
 	if arriving:
 		arriving = false
 		_arrive(active)
+	if fresh:
+		SoundEffects.play(SoundEffects.level_start, SoundEffects.level_start_volume_db, SoundEffects.level_start_bus)
 
 
 # ---------------------------------------------------------------- pieces
@@ -414,6 +416,7 @@ func start_roll(p: Piece, pivot: Vector3, axis: Vector3, angle: float, new_cells
 		else:
 			on_landed(p)
 	p.play_roll(pivot, axis, angle, ROLL_TIME * angle / (PI / 2), done)
+	SoundEffects.play(SoundEffects.player_move, SoundEffects.player_move_volume_db, SoundEffects.player_move_bus)
 
 
 func start_fall(p: Piece) -> void:
@@ -456,17 +459,22 @@ func start_fall(p: Piece) -> void:
 				respawn(p)
 		var clearance := _transition_clearance(p.global_position, Vector3(p.gravity), cam.global_basis)
 		p.play_void(Vector3(p.gravity), clearance * VOID_CLEARANCE_MARGIN, VOID_FALL_TIME, to_spawn)
+		SoundEffects.play(SoundEffects.void_fall, SoundEffects.void_fall_volume_db, SoundEffects.void_fall_bus)
+		cam.start_void_wind(p, VOID_FALL_TIME + RESPAWN_DELAY + RESPAWN_TIME)
 		cam.follow_transition()
 		fade_lights(0.0, VOID_FALL_TIME, Tween.EASE_IN, 0.0, VOID_LIGHT_SHARPNESS)
 		return
 
+	var duration := maxf(steps, 1) * FALL_STEP_TIME
 	var done := func() -> void:
 		p.cells = cs
+		if steps > 0 and duration > SoundEffects.hard_landing_min_air_time:
+			SoundEffects.play(SoundEffects.hard_landing, SoundEffects.hard_landing_volume_db, SoundEffects.hard_landing_bus)
 		if world.supported(cs, p.gravity):
 			on_landed(p)
 		else:
 			start_fall(p) # came down with one half on an edge, tips over it
-	p.play_fall(GridMath.cells_center(cs), maxf(steps, 1) * FALL_STEP_TIME, done)
+	p.play_fall(GridMath.cells_center(cs), duration, done)
 
 
 # Lying with only one half on something, and room to tip over that edge
@@ -535,6 +543,7 @@ func split(p: Piece, k: Vector3i) -> bool:
 	var targets := world.split_targets(k)
 	if not targets.has("A") or not targets.has("B"):
 		return false
+	SoundEffects.play(SoundEffects.split_teleport, SoundEffects.split_teleport_volume_db, SoundEffects.split_teleport_bus)
 	remove_piece(p)
 	var cells_a: Array[Vector3i] = [targets["A"][0]]
 	var cells_b: Array[Vector3i] = [targets["B"][0]]
@@ -565,6 +574,7 @@ func teleport(p: Piece, k: Vector3i) -> bool:
 		cs.append(bottom + out)
 	if world.any_solid(cs) or world.plate_between(cs) or occupied_by_other(p, cs):
 		return false
+	SoundEffects.play(SoundEffects.portal_teleport, SoundEffects.portal_teleport_volume_db, SoundEffects.portal_teleport_bus)
 	world.play_portal(k)
 	var come_out := func() -> void:
 		p.cells = cs
@@ -619,6 +629,7 @@ func refresh_world() -> void:
 
 func win(p: Piece) -> void:
 	game_over = true
+	SoundEffects.play(SoundEffects.level_end, SoundEffects.level_end_volume_db, SoundEffects.level_end_bus)
 	SaveGame.complete_level(level_index)
 	RunStats.level_beaten(level_index)
 	won.emit()
@@ -993,6 +1004,7 @@ func respawn(p: Piece) -> void:
 	p.cells = cells
 	p.gravity = world.start_gravity
 	set_active(p)
+	cam.start_void_wind(p, VOID_FALL_TIME + RESPAWN_DELAY + RESPAWN_TIME, VOID_FALL_TIME)
 
 	var target := GridMath.cells_center(cells)
 	# Measure the incoming view after the gravity rotation, not the outgoing one.
@@ -1004,8 +1016,12 @@ func respawn(p: Piece) -> void:
 
 	# Lying half on something and half over nothing, it tips over or falls on as usual
 	var landed := func() -> void:
+		cam.finish_transition()
+		cam.stop_void_wind()
 		cam.shake(0.8)
 		p.play_land_squash(true)
+		if RESPAWN_TIME > SoundEffects.hard_landing_min_air_time:
+			SoundEffects.play(SoundEffects.hard_landing, SoundEffects.hard_landing_volume_db, SoundEffects.hard_landing_bus)
 		if _light_tween != null:
 			_light_tween.kill()
 		light_level = 1.0
@@ -1093,6 +1109,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		queued_event = null
 		var i := pieces.find(active)
 		set_active(pieces[(i + 1) % pieces.size()])
+		SoundEffects.play(SoundEffects.piece_switch, SoundEffects.piece_switch_volume_db, SoundEffects.piece_switch_bus)
 		log_action("kocka:%d" % (pieces.find(active) + 1))
 		return
 
@@ -1125,9 +1142,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		try_move(active, cam.grid_dir(Vector2(-1, 0), g))
 	elif event.is_action_pressed("turn_left"):
 		cam.turn(1)
+		SoundEffects.play(SoundEffects.camera_turn, SoundEffects.camera_turn_volume_db, SoundEffects.camera_turn_bus)
 		moved = false
 	elif event.is_action_pressed("turn_right"):
 		cam.turn(-1)
+		SoundEffects.play(SoundEffects.camera_turn, SoundEffects.camera_turn_volume_db, SoundEffects.camera_turn_bus)
 		moved = false
 	elif DEV_KEYS and event.is_action_pressed("toggle_wall_climb"):
 		allow_wall_climb = not allow_wall_climb

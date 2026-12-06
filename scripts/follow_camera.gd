@@ -19,11 +19,26 @@ extends Camera3D
 const TURN_TIME := 3.5
 # The piece counts as visible when at least this part of its sample points can be seen
 @export_range(0.0, 1.0) var min_visible := 0.5
+@export_group("Void Wind")
+@export_range(0.0, 0.2, 0.001, "or_greater") var void_wind_strength := 0.045
+@export_range(0.1, 1.0, 0.01, "or_greater", "suffix:s") var void_wind_interval := 0.32
+@export_group("Void Follow")
+@export_range(0.0, 2.0, 0.01, "or_greater") var void_follow_max_lag := 0.75
+@export_range(0.1, 30.0, 0.1, "or_greater") var void_follow_speed := 8.0
 
 # Shake: the picture moves by a random bit for a moment (see shake)
 const SHAKE_MAX := 0.55   # largest move in world units, at full strength
 const SHAKE_DECAY := 2.2  # strength lost per second
 var _shake := 0.0
+var _wind_piece: Piece
+var _wind_time := 0.0
+var _wind_duration := 0.0
+var _wind_gust_time := 0.0
+var _wind_gust_duration := 0.0
+var _wind_from := Vector2.ZERO
+var _wind_to := Vector2.ZERO
+var _wind_offset := Vector2.ZERO
+var _wind_rng := RandomNumberGenerator.new()
 
 var target: Piece
 # Set by the game
@@ -37,6 +52,7 @@ var frame := Basis.IDENTITY
 var _shown := Quaternion.IDENTITY
 var _focus := Vector3.ZERO
 var _transition_offset := Vector3.ZERO
+var _void_height_offset := 0.0
 var _last_gravity := Vector3i.ZERO
 # While set, the view turns together with the target (see turn_with_target):
 # shown view = target rotation * _turn_lock
@@ -70,7 +86,10 @@ func _process(delta: float) -> void:
 			_checked_target = target
 			_checked_cells = target.cells.duplicate()
 			_last_gravity = target.gravity
+			var previous_frame := frame
 			_fit_gravity(target.gravity)
+			if not frame.is_equal_approx(previous_frame):
+				SoundEffects.play(SoundEffects.camera_turn, SoundEffects.camera_turn_volume_db, SoundEffects.camera_turn_bus)
 			_fit_visibility()
 		if moved or frame != _see_through_frame:
 			_see_through_frame = frame
@@ -95,8 +114,63 @@ func _process(delta: float) -> void:
 	# Squared, so a shake fades out softly instead of stopping all at once
 	_shake = maxf(_shake - SHAKE_DECAY * delta, 0.0)
 	var s := _shake * _shake * SHAKE_MAX
-	h_offset = randf_range(-s, s)
-	v_offset = randf_range(-s, s)
+	var wind := _update_void_wind(delta)
+	h_offset = randf_range(-s, s) + wind.x
+	v_offset = randf_range(-s, s) + wind.y + _update_void_height(delta)
+
+
+func _update_void_height(delta: float) -> float:
+	var desired := 0.0
+	if is_instance_valid(_wind_piece) and _wind_piece == target and target.is_falling():
+		desired = void_follow_max_lag * smoothstep(0.0, 0.65, _wind_time / _wind_duration)
+	_void_height_offset = lerpf(_void_height_offset, desired, 1.0 - exp(-void_follow_speed * delta))
+	if is_zero_approx(_void_height_offset):
+		_void_height_offset = 0.0
+	return _void_height_offset
+
+
+func start_void_wind(piece: Piece, duration: float, elapsed := 0.0) -> void:
+	if piece != target or _wind_piece == piece:
+		return
+	assert(duration > 0.0 and void_wind_interval > 0.0 and elapsed >= 0.0 and elapsed < duration)
+	_wind_piece = piece
+	_wind_duration = duration
+	_wind_time = elapsed
+	_wind_gust_time = 0.0
+	_wind_from = Vector2.ZERO
+	_next_wind_gust()
+
+
+func stop_void_wind() -> void:
+	_wind_piece = null
+
+
+func _next_wind_gust() -> void:
+	_wind_gust_duration = void_wind_interval * _wind_rng.randf_range(0.85, 1.15)
+	_wind_to = Vector2.from_angle(_wind_rng.randf_range(0.0, TAU)) * _wind_rng.randf_range(0.55, 1.0)
+	_wind_to.y *= 0.65
+
+
+func _update_void_wind(delta: float) -> Vector2:
+	if is_instance_valid(_wind_piece) and _wind_piece == target and target.is_falling():
+		_wind_time = minf(_wind_time + delta, _wind_duration)
+		_wind_gust_time += delta
+		while _wind_gust_time >= _wind_gust_duration:
+			_wind_gust_time -= _wind_gust_duration
+			_wind_from = _wind_to
+			_next_wind_gust()
+		var phase := smoothstep(0.0, 1.0, _wind_gust_time / _wind_gust_duration)
+		var progress := _wind_time / _wind_duration
+		var envelope := smoothstep(0.0, 0.65, progress) * (1.0 - smoothstep(0.85, 1.0, progress))
+		_wind_offset = _wind_from.lerp(_wind_to, phase) * void_wind_strength * envelope
+		if _wind_time >= _wind_duration:
+			stop_void_wind()
+	else:
+		stop_void_wind()
+		_wind_offset *= exp(-14.0 * delta)
+		if _wind_offset.is_zero_approx():
+			_wind_offset = Vector2.ZERO
+	return _wind_offset
 
 
 func follow_transition() -> void:
@@ -129,6 +203,8 @@ func snap_to_target(fresh := true) -> void:
 	_shown = frame.get_rotation_quaternion()
 	_stop_turn()
 	_focus = target.global_position
+	v_offset -= _void_height_offset
+	_void_height_offset = 0.0
 	global_transform = _transform_at(_focus, _shown)
 
 

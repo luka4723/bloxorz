@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://df2k76r7g6w1b"
+path="res://.godot/imported/Woosh - Ukulele 3 Filtered.wav-5183af3fd803f584fd85f49b9e2e3964.sample"
+
+[deps]
+
+source_file="res://assets/audio/sfx/Woosh - Ukulele 3 Filtered.wav"
+dest_files=["res://.godot/imported/Woosh - Ukulele 3 Filtered.wav-5183af3fd803f584fd85f49b9e2e3964.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://d51ev4wmihji"
+path="res://.godot/imported/bodyfall thump over motorbike seat Parking Space.flac Edited.wav-feb08a06b5d364a8945fa283d37f7b47.sample"
+
+[deps]
+
+source_file="res://assets/audio/sfx/bodyfall thump over motorbike seat Parking Space.flac Edited.wav"
+dest_files=["res://.godot/imported/bodyfall thump over motorbike seat Parking Space.flac Edited.wav-feb08a06b5d364a8945fa283d37f7b47.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

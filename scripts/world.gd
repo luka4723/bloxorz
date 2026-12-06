@@ -444,6 +444,7 @@ func update_bridges(held: Array[Vector3i]) -> void:
 		g["held"] = signal_held
 		var shown: bool = g["on"] != signal_held
 		var i := 0
+		var bridge_changed := false
 		for b in g["bridges"]:
 			var k: Vector3i = b["key"]
 			if shown:
@@ -455,6 +456,7 @@ func update_bridges(held: Array[Vector3i]) -> void:
 				b["shown"] = shown
 				_set_bridge_instant(b, shown, g["style"])
 			elif b["shown"] != shown:
+				bridge_changed = true
 				b["shown"] = shown
 				if g["style"] == "fold":
 					_animate_fold_bridge(b, shown)
@@ -464,6 +466,12 @@ func update_bridges(held: Array[Vector3i]) -> void:
 					# Small delay per tile so the bridge builds up one plate after another
 					_animate_rise_bridge(b, shown, i * 0.06)
 					i += 1
+		if bridge_changed:
+			SoundEffects.play(
+				SoundEffects.bridge_open if shown else SoundEffects.bridge_close,
+				SoundEffects.bridge_open_volume_db if shown else SoundEffects.bridge_close_volume_db,
+				SoundEffects.bridge_open_bus if shown else SoundEffects.bridge_close_bus
+			)
 
 
 # Toggle bridges (groups without signal switches) slide out of the land they are attached to.
@@ -532,8 +540,8 @@ const FOLD_DEPTH := 0.25
 func _fold_transform(b: Dictionary, p: float) -> Transform3D:
 	var n := Vector3(b["normal"])
 	var s := Vector3(b["source"])
-	var sink := smoothstep(0.0, 1.0, clampf(p * 2.0, 0.0, 1.0))
-	var slide := smoothstep(0.0, 1.0, clampf(p * 2.0 - 1.0, 0.0, 1.0))
+	var sink := clampf(p * 2.0, 0.0, 1.0)
+	var slide := clampf(p * 2.0 - 1.0, 0.0, 1.0)
 	var offset := n * FOLD_DEPTH * sink + s * (int(b["order"]) + 1) * slide
 	return Transform3D(Basis.IDENTITY, offset) * (b["home"] as Transform3D)
 
@@ -549,11 +557,14 @@ func _animate_fold_bridge(b: Dictionary, shown: bool) -> void:
 
 	_kill_bridge_tween(b)
 	node.visible = true
-	var tw := create_tween()
+	var tw := create_tween().set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	b["tween"] = tw
 	var set_fold := func(p: float) -> void:
 		b["fold"] = p
 		node.transform = _fold_transform(b, p)
+	if (from < 0.5 and to > 0.5) or (from > 0.5 and to < 0.5):
+		tw.tween_method(set_fold, from, 0.5, 0.9 * absf(0.5 - from))
+		from = 0.5
 	tw.tween_method(set_fold, from, to, 0.9 * absf(to - from))
 
 
@@ -1057,6 +1068,8 @@ func _return_fragile(t: Dictionary) -> void:
 func play_press(k: Vector3i) -> void:
 	if not bridges_ready or not switch_tiles.has(k):
 		return # restoring a saved state (undo), or not a switch
+	if item_at(k) != Tiles.SPLIT:
+		SoundEffects.play(SoundEffects.button_activate, SoundEffects.button_activate_volume_db, SoundEffects.button_activate_bus)
 	var t: Dictionary = switch_tiles[k]
 	var node: Node3D = t["node"]
 	var home: Transform3D = t["home"]
