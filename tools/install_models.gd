@@ -25,6 +25,7 @@ const ITEMS := {
 	16: "moving_pad",
 	17: "path_end",
 	18: "lift_base",
+	19: "portal_pad",
 }
 # The start is a plain pad or cube outlined by the goal frame turned upside down: its top is
 # flush with the surface (FRAME_LIFT above it, so the two never flicker) and it hangs down
@@ -38,8 +39,14 @@ const OUTLINE_FRAME := "goal_pad"
 # Names of library items this script adds when they are missing
 const NEW_ITEM_NAMES := {
 	14: "Goal Cube",
+	19: "Portal",
 }
 const FRAME_LIFT := 0.003
+# The hollow squares of the portal (material PortalGlow) are see-through and glow a little.
+# Set here too, the Blender export makes every material opaque (see make_blender_sources.py)
+const PORTAL_MATERIAL := "PortalGlow"
+const PORTAL_ALPHA := 0.8
+const PORTAL_GLOW := 0.3
 
 var failed := false
 var meshes: Dictionary = {}
@@ -143,7 +150,7 @@ func run() -> void:
 		var key: String = ITEMS[id]
 		var mesh: Mesh = meshes[key]
 		var offset := 0.0
-		if id in [0, 1, 2, 4, 9, 11, 12, 16]:
+		if id in [0, 1, 2, 4, 9, 11, 12, 16, 19]:
 			offset = -0.5 - support_of(manifest, key)
 		elif id in [6, 7, 8, 10]:
 			offset = -0.5
@@ -255,7 +262,15 @@ func with_surface_finish(source: Material) -> Material:
 	material.uv1_world_triplanar = SURFACE_FINISH.uv1_world_triplanar
 	material.uv1_scale = SURFACE_FINISH.uv1_scale
 	# Edited Blender surfaces can keep old names, so match authored palette colors.
-	if material.albedo_color.is_equal_approx(Color(palette["Tile"])):
+	if source.resource_name == PORTAL_MATERIAL:
+		material.albedo_color = Color(palette["Accent"], PORTAL_ALPHA)
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.emission_enabled = true
+		material.emission = Color(palette["Accent"])
+		material.emission_energy_multiplier = PORTAL_GLOW
+		# A see-through surface casts no shadow anyway, the bars should not darken the pad
+		material.normal_enabled = false
+	elif material.albedo_color.is_equal_approx(Color(palette["Tile"])):
 		material.albedo_color = TILE_FINISH.albedo_color
 	elif material.albedo_color.is_equal_approx(Color(palette["Accent"])):
 		material.emission_enabled = ACCENT_EMISSION.emission_enabled

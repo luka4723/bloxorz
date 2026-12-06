@@ -18,6 +18,7 @@
 [ext_resource type="ArrayMesh" path="res://assets/models/baked/path_end.res" id="17_3k0vd"]
 [ext_resource type="ArrayMesh" path="res://assets/models/baked/start_block.res" id="18_hcgeu"]
 [ext_resource type="ArrayMesh" path="res://assets/models/baked/lift_base.res" id="18_y0xrj"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/portal_pad.res" id="19_5nt38"]
 
 [node name="TileLibrary" type="Node3D" unique_id=1532563622]
 
@@ -86,3 +87,7 @@ mesh = ExtResource("18_y0xrj")
 
 [node name="Goal Cube" type="MeshInstance3D" parent="." unique_id=2019926636]
 mesh = ExtResource("18_hcgeu")
+
+[node name="Portal" type="MeshInstance3D" parent="." unique_id=502909087]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
+mesh = ExtResource("19_5nt38")

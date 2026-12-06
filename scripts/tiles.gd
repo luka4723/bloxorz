@@ -25,3 +25,5 @@ const MOVER_CUBE := 15
 const MOVER_SLAB := 16
 const PATH_END := 17
 const LIFT_BASE := 18
+# Sends the full block standing upright on it to the other portal of its link group
+const PORTAL := 19

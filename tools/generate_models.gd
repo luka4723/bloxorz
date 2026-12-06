@@ -10,6 +10,11 @@ const PALETTE := {
 	"Mechanism": "#59677a",
 	"Background": "#34468e",
 }
+# The hollow squares floating over a portal are this see-through
+const PORTAL_ALPHA := 0.8
+const PORTAL_SQUARE := 0.65  # width of the squares, the standing block is 0.96
+const PORTAL_SPACING := 0.32 # height between two squares
+const PORTAL_MIDDLE := 0.8   # height of the middle square over the pad top
 
 var materials: Dictionary = {}
 var models: Dictionary = {}
@@ -29,6 +34,15 @@ func run() -> void:
 		material.roughness = 0.88
 		material.metallic = 0.0
 		materials[key] = material
+	# See-through glowing accent for the portal squares
+	var portal := (materials["Accent"] as StandardMaterial3D).duplicate() as StandardMaterial3D
+	portal.resource_name = "PortalGlow"
+	portal.albedo_color.a = PORTAL_ALPHA
+	portal.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	portal.emission_enabled = true
+	portal.emission = Color(PALETTE["Accent"])
+	portal.emission_energy_multiplier = 0.3
+	materials["PortalGlow"] = portal
 	build_models()
 	if "--bootstrap" not in OS.get_cmdline_user_args():
 		verify_exports()
@@ -164,6 +178,28 @@ func ring(parent: Node3D, label: String, inner: float, outer: float,
 	node.scale.y = (top - bottom) / (outer - inner)
 
 
+# A hollow square lying flat at height y: four bars around a square hole, one mesh
+func hollow_square(parent: Node3D, label: String, outer: float, border: float,
+		thickness: float, y: float, material_name: String) -> MeshInstance3D:
+	var builder := SurfaceTool.new()
+	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var middle := (outer - border) * 0.5
+	for side in [-1, 1]:
+		# Bars along X cover the corners, bars along Z fit between them
+		var along_x := BoxMesh.new()
+		along_x.size = Vector3(outer, thickness, border)
+		builder.append_from(along_x, 0, Transform3D(Basis.IDENTITY, Vector3(0, y, side * middle)))
+		var along_z := BoxMesh.new()
+		along_z.size = Vector3(border, thickness, outer - border * 2.0)
+		builder.append_from(along_z, 0, Transform3D(Basis.IDENTITY, Vector3(side * middle, y, 0)))
+	builder.set_material(materials[material_name])
+	builder.index()
+	builder.generate_tangents()
+	var mesh := builder.commit()
+	mesh.resource_name = label
+	return attach_mesh(parent, label, mesh)
+
+
 func pad(parent: Node3D, fragile := false) -> void:
 	var size := Vector3(0.90, 0.10, 0.90) if fragile else Vector3(1.0, 0.20, 1.0)
 	box(parent, "Pad", size, Vector3.ZERO, "Tile", true)
@@ -211,6 +247,12 @@ func build_models() -> void:
 		var node := model_node(key, "Centered accent-colored player; dimensions preserve gameplay clearance.")
 		box(node, "Body", Vector3(0.96, 1.96 if key == "player" else 0.96, 0.96),
 			Vector3.ZERO, "Accent")
+	var portal_node := model_node("portal_pad", "Pad with three equal narrow see-through hollow squares stacked over it, in the lower half of a standing block.")
+	specifications["portal_pad"]["support_y"] = 0.1
+	pad(portal_node)
+	for index in range(3):
+		hollow_square(portal_node, "PortalSquare%d" % index, PORTAL_SQUARE, 0.08, 0.03,
+			0.1 + PORTAL_MIDDLE + (index - 1) * PORTAL_SPACING, "PortalGlow")
 	var round_button := model_node("button_round", "Normal switch. Origin is its mounting plane, positive Y is outward.")
 	button_base(round_button)
 	cylinder(round_button, "PressCap", 0.30, 0.045, 0.0975, "Accent", 0.28)
@@ -273,8 +315,23 @@ func export_models() -> void:
 	if directory_error != OK:
 		errors.append("Cannot create asset directory: " + error_string(directory_error))
 		return
+	# With --models=a,b only those are exported, the others keep their files and manifest entries
+	# (most models were edited in Blender after the first export, see tools/make_blender_sources.py)
+	var selected := PackedStringArray()
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--models="):
+			selected = argument.trim_prefix("--models=").split(",")
 	var entries := {}
+	var old_manifest: Variant = null
+	if not selected.is_empty():
+		old_manifest = JSON.parse_string(FileAccess.get_file_as_string(OUTPUT + "models.json"))
+		if not old_manifest is Dictionary:
+			errors.append("Cannot read the existing model manifest")
+			return
+		entries = old_manifest["models"]
 	for key: String in models:
+		if not selected.is_empty() and not selected.has(key):
+			continue
 		var node: Node3D = models[key]
 		verify_meshes(node)
 		var state := GLTFState.new()
@@ -296,7 +353,7 @@ func export_models() -> void:
 			spec["parts"].append(str(child.name))
 		entries[key] = spec
 		print("EXPORTED ", key, " ", aabb.size)
-	var manifest := {
+	var manifest: Dictionary = old_manifest if old_manifest != null else {
 		"units": "meters; 1 unit = 1 gameplay grid cell",
 		"axes": "glTF/Godot: Y up; Blender glTF import converts to Z up",
 		"origins": "Centered solids, pads and player. Buttons start at their mounting plane, face +Y.",
@@ -306,11 +363,13 @@ func export_models() -> void:
 		"materials": PALETTE,
 		"models": entries,
 	}
+	manifest["models"] = entries
 	var file := FileAccess.open(OUTPUT + "models.json", FileAccess.WRITE)
 	if file == null:
 		errors.append("Cannot write model manifest: " + error_string(FileAccess.get_open_error()))
 	else:
-		file.store_string(JSON.stringify(manifest, "\t") + "\n")
+		# Sorted and at full precision like the manifest make_blender_sources.py writes
+		file.store_string(JSON.stringify(manifest, "\t", true, true) + "\n")
 
 
 func verify_exports() -> void:

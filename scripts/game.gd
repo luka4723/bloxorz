@@ -98,6 +98,11 @@ const MENU_SLIDE_TIME := 0.7
 const HITCH_REPORT_TIME := 0.1
 var _frames_since_load := 0
 
+# Portals: the block sinks into one, waits a moment and comes up out of the other
+const PORTAL_IN_TIME := 0.22
+const PORTAL_PAUSE := 0.12
+const PORTAL_OUT_TIME := 0.25
+
 # Moving platforms and lifts (see World movers)
 const MOVER_STEP_TIME := 0.45 # time to move one cell
 const MOVER_PAUSE := 0.2      # wait between two cells
@@ -471,6 +476,8 @@ func on_landed(p: Piece) -> void:
 			world.play_press(k)
 			refresh_world()
 			return
+		if item == Tiles.PORTAL and teleport(p, k):
+			return
 
 	for k in world.resting_faces(p.cells, p.gravity):
 		var item := world.item_at(k)
@@ -497,6 +504,38 @@ func split(p: Piece, k: Vector3i) -> bool:
 	var a := add_piece(cells_a, targets["A"][1])
 	add_piece(cells_b, targets["B"][1])
 	set_active(a)
+	return true
+
+
+# Sends the full block standing on the portal at face k to the other portal of its group.
+# It sinks into this portal and comes up out of the other one standing on it, with the
+# gravity of that portal (so a portal on a wall sticks the block to the wall).
+# Coming out does not send it back, the block has to step off and on again.
+# False when the group has no working pair or the space over the other portal is taken.
+func teleport(p: Piece, k: Vector3i) -> bool:
+	var other := world.portal_pair(k)
+	if other.is_empty():
+		return false
+	var c: Vector3i = other[0]
+	var n: Vector3i = other[1]
+	var to := GridMath.face_key(c, n)
+	# On a plate the block stands inside the plate's cell, on a portal painted into a cube's
+	# cell (facing out of the cube) it stands outside it, like on a goal (see World._add_goal_lights)
+	var out := n if world.solid.has(c) else -n
+	var bottom := c + out if world.solid.has(c) else c
+	var cs: Array[Vector3i] = [bottom, bottom + out]
+	if world.any_solid(cs) or world.plate_between(cs) or occupied_by_other(p, cs):
+		return false
+	world.play_portal(k)
+	var come_out := func() -> void:
+		p.cells = cs
+		p.gravity = -out
+		p.global_transform = Transform3D(GridMath.basis_for_cells(cs), GridMath.cells_center(cs))
+		world.play_portal(to)
+		p.play_portal_out(PORTAL_OUT_TIME, PORTAL_PAUSE, func() -> void:
+			p.play_land_squash()
+			refresh_world())
+	p.play_portal_in(PORTAL_IN_TIME, come_out)
 	return true
 
 
@@ -800,8 +839,22 @@ func _final_flight(p: Piece) -> void:
 				.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		slide.tween_property(world, "position", screen_up * push, MENU_SLIDE_TIME).set_delay(MENU_SLIDE_DELAY) \
 				.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		slide.chain().tween_callback(get_tree().change_scene_to_file.bind(LEVEL_SELECT))
+		slide.chain().tween_callback(_hand_over_menu.bind(menu))
 	p.play_crouch(p.global_position - up * _half_extent(p, up), -up, FINAL_SQUASH, FINAL_CROUCH, fly)
+
+
+# The level select that slid in becomes the current scene in the same frame. Loading it
+# again with change_scene_to_file leaves one frame with no scene at all (a blink).
+func _hand_over_menu(menu: Control) -> void:
+	var tree := get_tree()
+	var focused := get_viewport().gui_get_focus_owner()
+	menu.get_parent().remove_child(menu)
+	tree.root.add_child(menu)
+	tree.current_scene = menu
+	# Leaving the tree took the focus away, give it back to the same button
+	if focused != null and menu.is_ancestor_of(focused):
+		focused.grab_focus()
+	queue_free()
 
 
 # Distance from the center of the piece to its face in direction d (d along a grid axis)
@@ -1362,6 +1415,7 @@ func item_name(item: int) -> String:
 		Tiles.SIGNAL: return "signal"
 		Tiles.BRIDGE: return "most"
 		Tiles.SPLIT: return "razdvajanje"
+		Tiles.PORTAL: return "portal"
 	return "plocica"
 
 

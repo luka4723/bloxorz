@@ -9,7 +9,8 @@ extends Node3D
 # same GridMap (a link group, see scripts/link_group.gd). All soft and heavy switches
 # of a group control all bridges of that group, signal switches hold them while a
 # small cube rests on them, and a split switch sends the halves to the Split A and
-# Split B tiles of its group. Every GridMap uses centered cells and sits at
+# Split B tiles of its group. The two portals of a group send the standing block to
+# each other. Every GridMap uses centered cells and sits at
 # (-0.5, -0.5, -0.5), so cell c is centered at c and matches the editor grid.
 # Duplicate an existing group (Ctrl+D) to keep that offset.
 #
@@ -27,7 +28,7 @@ extends Node3D
 var faces := {}
 # cell -> { "item": int, "grid": GridMap } for cubes, pieces can never enter these cells
 var solid := {}
-# GridMap -> { "mode", "on", "bridges", "signals", "targets" }
+# GridMap -> { "mode", "on", "bridges", "signals", "targets", "portals" }
 var groups := {}
 var start_cells: Array[Vector3i] = [Vector3i(1, 1, 2), Vector3i(1, 2, 2)]
 var start_gravity := Vector3i(0, -1, 0)
@@ -89,6 +90,7 @@ func _read_grid(gm: GridMap) -> void:
 		"bridges": [], # [{ "cell", "key", "node", "home", "normal", "shown", "source", "order" }]
 		"signals": [], # face keys
 		"targets": {}, # "A" / "B" -> [cell, normal]
+		"portals": [], # [cell, normal], a working pair has exactly two
 		"fold": false,
 		"held": false, # a signal switch of the group is held right now
 	}
@@ -174,11 +176,15 @@ func _read_grid(gm: GridMap) -> void:
 						g["targets"]["A"] = [c, n]
 					Tiles.TARGET_B:
 						g["targets"]["B"] = [c, n]
+					Tiles.PORTAL:
+						g["portals"].append([c, n])
 				if item in [Tiles.SOFT, Tiles.HEAVY, Tiles.SIGNAL, Tiles.SPLIT]:
 					_add_base_plate(c, ob)
 					switch_tiles[k] = _extract_tile(gm, c, ob, n)
 		if item == Tiles.FRAGILE or item == Tiles.FRAGILE_CUBE:
 			_extract_fragile(gm, c, ob, n)
+	if g["portals"].size() not in [0, 2]:
+		push_warning("%s has %d portals, a pair needs exactly 2 in one link group, these do nothing" % [gm.name, g["portals"].size()])
 
 
 # Start gravity of a level that is instantiated but not added to the game, found the
@@ -291,6 +297,18 @@ func obstacle_boxes(center: Vector3, radius: float) -> Array[AABB]:
 # Split A / Split B of the group the split switch at face k belongs to, "A" / "B" -> [cell, normal]
 func split_targets(k: Vector3i) -> Dictionary:
 	return groups[faces[k]["grid"]]["targets"]
+
+
+# The other portal of the group the portal at face k belongs to, [cell, normal],
+# empty when the group does not have exactly two portals
+func portal_pair(k: Vector3i) -> Array:
+	var portals: Array = groups[faces[k]["grid"]]["portals"]
+	if portals.size() != 2:
+		return []
+	for pt: Array in portals:
+		if GridMath.face_key(pt[0], pt[1]) != k:
+			return pt
+	return []
 
 
 # ---------------------------------------------------------------- changes
@@ -1024,12 +1042,27 @@ func play_press(k: Vector3i) -> void:
 	tw.tween_property(node, "position", home.origin, 0.4) \
 					.set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	t["tween"] = tw
+	_flash(home.origin + up * 0.4)
 
+
+# A portal the block goes into or comes out of flashes. Only visual.
+func play_portal(k: Vector3i) -> void:
+	if not bridges_ready or not faces.has(k):
+		return
+	var c: Vector3i = faces[k]["cell"]
+	var n := Vector3(k - c * 2)
+	# Over the side the block stands on, like the goal lights
+	var out := n if solid.has(c) else -n
+	_flash(Vector3(k) * 0.5 + out * 0.6)
+
+
+# A short magenta light at position p
+func _flash(p: Vector3) -> void:
 	var light := OmniLight3D.new()
 	light.light_color = FLASH_COLOR
 	light.omni_range = 2.5
 	light.light_energy = 0.0
-	light.position = home.origin + up * 0.4
+	light.position = p
 	add_child(light)
 	var lt := create_tween()
 	lt.tween_property(light, "light_energy", 3.0, 0.05)

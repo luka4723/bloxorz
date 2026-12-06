@@ -216,6 +216,10 @@ def updated_spec(key, previous):
 
 def export_sources(keys=None):
     for key in MANIFEST["models"] if keys is None else keys:
+        if keys is None and not (SOURCES / f"{key}.blend").exists():
+            # Made only by generate_models.gd (portal_pad), it has no Blender source yet
+            print(f"NO BLEND SOURCE for {key}, its .glb is kept")
+            continue
         previous = MANIFEST["models"][key]
         bpy.ops.wm.open_mainfile(filepath=str(SOURCES / f"{key}.blend"))
         prepare_export()
@@ -231,7 +235,8 @@ def export_sources(keys=None):
 def make_collection():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     configure_scene()
-    for index, key in enumerate(MANIFEST["models"]):
+    keys = [key for key in MANIFEST["models"] if (SOURCES / f"{key}.blend").exists()]
+    for index, key in enumerate(keys):
         with bpy.data.libraries.load(str(SOURCES / f"{key}.blend")) as (data_from, data_to):
             data_to.objects = list(data_from.objects)
         collection = bpy.data.collections.new(key)
@@ -250,9 +255,9 @@ def make_collection():
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(SOURCES / "all_models.blend"))
     bpy.ops.wm.open_mainfile(filepath=str(SOURCES / "all_models.blend"))
-    if len(bpy.context.scene.collection.children) != len(MANIFEST["models"]):
+    if len(bpy.context.scene.collection.children) != len(keys):
         raise ValueError("Combined blend is missing model collections")
-    print(f"BLEND COLLECTION VERIFIED: {len(MANIFEST['models'])} collections")
+    print(f"BLEND COLLECTION VERIFIED: {len(keys)} collections")
 
 
 if __name__ == "__main__":

@@ -23,6 +23,8 @@ const ROLL_SQUASH_TIME := 0.2
 const HARD_SQUASH := 0.6          # lying
 const HARD_SQUASH_STANDING := 0.7 # standing on its small end
 const HARD_SQUASH_TIME := 0.5
+# Going through a portal the piece gets this much thinner while it sinks in or comes out
+const PORTAL_THIN := 0.4
 const FULL_MESH := preload("res://assets/models/baked/player.res")
 const HALF_MESH := preload("res://assets/models/baked/player_half.res")
 
@@ -176,7 +178,10 @@ func _update_spill() -> void:
 
 
 func half_size() -> Vector3:
-	return model.mesh.get_aabb().size * model.scale.abs() * 0.5
+	# Without the squash after a roll: it only changes the look, the collision tests of the
+	# next move must see the block at its real size (else a quick move bumps into nothing)
+	var s := _squash_rest if _squash_tween != null else model.scale
+	return model.mesh.get_aabb().size * s.abs() * 0.5
 
 
 # Model height along its long axis, 0.96 for a small cube and 1.96 for the full block
@@ -220,6 +225,20 @@ func play_squash(anchor: Vector3, dir: Vector3, amount: float, duration: float) 
 func play_void(dir: Vector3, distance: float, duration: float, on_done: Callable) -> void:
 	_start("void", duration, on_done)
 	_to_pos = global_position + dir * distance
+
+
+# Sinks into the portal under it, the face on the portal stays in place and the piece
+# gets flatter and thinner until it is gone, then calls on_done
+func play_portal_in(duration: float, on_done: Callable) -> void:
+	_start("portal_in", duration, on_done)
+
+
+# Comes up out of the portal under it after waiting delay seconds (hidden until then),
+# the reverse of play_portal_in, then calls on_done
+func play_portal_out(duration: float, delay: float, on_done: Callable) -> void:
+	_start("portal_out", duration, on_done)
+	_delay = delay
+	_apply_portal(0.0)
 
 
 # Sinks into a crouch along dir and springs back up fast, the face at anchor stays in place,
@@ -308,9 +327,10 @@ func end_carry() -> void:
 
 func _start(kind: String, duration: float, on_done: Callable) -> void:
 	# A squash only changes the model, so it can go on while the piece moves on
-	# (a block that lands half over an edge tips over right away). Only the drop with
-	# grow changes the model's size itself, so that one starts from the normal shape.
-	if kind == "land":
+	# (a block that lands half over an edge tips over right away). The drop with grow,
+	# the launch and the hop change the model's size themselves, so those start from
+	# the normal shape (else they keep a squashed size and fight the squash tween).
+	if kind == "land" or kind == "launch" or kind == "hop" or kind == "portal_in" or kind == "portal_out":
 		_end_squash()
 	_anim = kind
 	_t = 0.0
@@ -369,6 +389,12 @@ func _process(delta: float) -> void:
 			global_transform = _from.translated(-_pivot).rotated(_axis, _angle * e).translated(_pivot)
 		"fall":
 			global_position = _from.origin.lerp(_to_pos, _t * _t)
+		"portal_in":
+			# Speeds up as it goes in
+			_apply_portal(1.0 - _t * _t)
+		"portal_out":
+			# Shoots out and slows down, the land squash after it gives the little bounce
+			_apply_portal(1.0 - (1.0 - _t) * (1.0 - _t))
 		"bump":
 			global_transform = _from.translated(-_pivot).rotated(_axis, _angle * _bump_profile(_t)).translated(_pivot)
 		"squash", "crouch":
@@ -388,6 +414,8 @@ func _process(delta: float) -> void:
 			play_land_squash()
 		elif _anim == "bump" or _anim == "squash" or _anim == "crouch":
 			global_transform = _from
+		elif _anim == "portal_out":
+			_reset_model()
 		elif _anim == "launch":
 			model.scale = _model_scale
 		elif _anim == "hop":
@@ -484,6 +512,21 @@ func _apply_squash(s: float) -> void:
 	var d := _squash_dir
 	var along := 1.0 - _squash_amount * s
 	var across := 1.0 + _squash_amount * 0.5 * s
+	var sq := Basis(
+		Vector3(across, 0, 0) + (along - across) * d.x * d,
+		Vector3(0, across, 0) + (along - across) * d.y * d,
+		Vector3(0, 0, across) + (along - across) * d.z * d)
+	var half := model.mesh.get_aabb().size * _squash_rest.abs() * 0.5
+	var anchor := d * absf(d.dot(half))
+	model.transform = Transform3D(sq, anchor - sq * anchor) * Transform3D(Basis.from_scale(_squash_rest), Vector3.ZERO)
+
+
+# s = 1: normal shape, s = 0: sunk into the portal. Like _apply_squash, the face on the
+# floor stays in place, but the piece goes all the way flat and thinner across.
+func _apply_portal(s: float) -> void:
+	var d := (global_basis.inverse() * Vector3(gravity)).round()
+	var along := maxf(s, 0.001)
+	var across := lerpf(PORTAL_THIN, 1.0, s)
 	var sq := Basis(
 		Vector3(across, 0, 0) + (along - across) * d.x * d,
 		Vector3(0, across, 0) + (along - across) * d.y * d,
