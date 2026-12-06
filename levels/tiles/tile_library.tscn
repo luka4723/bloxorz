@@ -1,8 +1,8 @@
 [gd_scene format=3 uid="uid://cnvcedwruce4k"]
 
 [ext_resource type="ArrayMesh" path="res://assets/models/baked/floor_pad.res" id="1_hcgeu"]
-[ext_resource type="ArrayMesh" path="res://assets/models/baked/goal_pad.res" id="2_5nt38"]
 [ext_resource type="ArrayMesh" path="res://assets/models/baked/start_pad.res" id="3_hqib1"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/start_outline_pad.res" id="3_ifl4h"]
 [ext_resource type="ArrayMesh" path="res://assets/models/baked/solid_block.res" id="4_o1uvb"]
 [ext_resource type="ArrayMesh" path="res://assets/models/baked/fragile_pad.res" id="5_qxvj0"]
 [ext_resource type="ArrayMesh" path="res://assets/models/baked/button_round.res" id="6_xsl0g"]
@@ -12,10 +12,11 @@
 [ext_resource type="ArrayMesh" path="res://assets/models/baked/button_split.res" id="10_xl3ao"]
 [ext_resource type="ArrayMesh" path="res://assets/models/baked/split_target_a.res" id="11_uipln"]
 [ext_resource type="ArrayMesh" path="res://assets/models/baked/split_target_b.res" id="12_qqduc"]
-[ext_resource type="ArrayMesh" path="res://assets/models/baked/start_block.res" id="13_yl5lo"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/start_outline_block.res" id="13_hcgeu"]
 [ext_resource type="ArrayMesh" path="res://assets/models/baked/moving_block.res" id="15_kivtf"]
 [ext_resource type="ArrayMesh" path="res://assets/models/baked/moving_pad.res" id="16_y0woa"]
 [ext_resource type="ArrayMesh" path="res://assets/models/baked/path_end.res" id="17_3k0vd"]
+[ext_resource type="ArrayMesh" path="res://assets/models/baked/start_block.res" id="18_hcgeu"]
 [ext_resource type="ArrayMesh" path="res://assets/models/baked/lift_base.res" id="18_y0xrj"]
 
 [node name="TileLibrary" type="Node3D" unique_id=1532563622]
@@ -26,11 +27,11 @@ mesh = ExtResource("1_hcgeu")
 
 [node name="Goal" type="MeshInstance3D" parent="." unique_id=1003953944]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
-mesh = ExtResource("2_5nt38")
+mesh = ExtResource("3_hqib1")
 
 [node name="Start" type="MeshInstance3D" parent="." unique_id=886534596]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
-mesh = ExtResource("3_hqib1")
+mesh = ExtResource("3_ifl4h")
 
 [node name="Cube" type="MeshInstance3D" parent="." unique_id=726755798]
 mesh = ExtResource("4_o1uvb")
@@ -68,7 +69,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.608, 0)
 mesh = ExtResource("12_qqduc")
 
 [node name="Start Cube" type="MeshInstance3D" parent="." unique_id=1033619831]
-mesh = ExtResource("13_yl5lo")
+mesh = ExtResource("13_hcgeu")
 
 [node name="Moving Cube" type="MeshInstance3D" parent="." unique_id=59270694]
 mesh = ExtResource("15_kivtf")
@@ -82,3 +83,6 @@ mesh = ExtResource("17_3k0vd")
 
 [node name="Lift Base" type="MeshInstance3D" parent="." unique_id=969790026]
 mesh = ExtResource("18_y0xrj")
+
+[node name="Goal Cube" type="MeshInstance3D" parent="." unique_id=2019926636]
+mesh = ExtResource("18_hcgeu")

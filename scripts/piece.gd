@@ -6,9 +6,14 @@ extends Node3D
 
 @export var active_material: StandardMaterial3D
 @export var idle_material: StandardMaterial3D
+# With use_texture on, piece_texture is drawn over both materials, one whole tile on every cell face
+@export var use_texture := false
+@export var piece_texture: Texture2D
 
 # Part of a bump or squash spent moving into the wall, the rest is coming back
 const BUMP_HIT := 0.35
+# Part of the crouch before a jump spent sinking down, the rest springs back up
+const CROUCH_DOWN := 0.75
 const TRANSITION_SHARPNESS := 12.0
 const LAND_SHARPNESS := 6.0 # softer than TRANSITION_SHARPNESS, so the drop onto the spawn is visible longer
 const ROLL_SQUASH := 0.12      # how much shorter a piece gets for a moment when a roll ends
@@ -29,6 +34,9 @@ var gravity := Vector3i(0, -1, 0)
 @onready var _spill_energy: float = spill_light.light_energy
 var _highlighted := false
 var _light_scale := 1.0 # the game dims all lights while a piece falls out of the level
+# Textured copies of the two materials, null when the texture is off
+var _textured_active: StandardMaterial3D
+var _textured_idle: StandardMaterial3D
 
 # Animation state ("" means idle)
 var _anim := ""
@@ -41,12 +49,24 @@ var _axis := Vector3.UP
 var _angle := 0.0
 var _to_pos := Vector3.ZERO
 var _on_done: Callable
+# Called every frame of the hop with the time since the take off, the game slides the levels with it
+var _on_step: Callable
+# Part of the hop in which the block turns to _to_rot (see play_hop), above 1 never
+var _hop_turn := Vector2(2.0, 2.0)
 
 # Void fall and the drop back onto the spawn point
 var _from_rot := Quaternion.IDENTITY
 var _to_rot := Quaternion.IDENTITY
 var _grow := false # a small cube grows into the full block during the drop
 var _hard_land := false # the drop speeds up like gravity and hits, instead of easing in softly
+
+# Leaving a beaten level: how much the model stretches as it takes off
+var _stretch := 0.0
+var _model_scale := Vector3.ONE
+# Endless flight after the last level: it turns slowly around an axis that keeps drifting
+var _spin := Vector3.ZERO # radians per second around each world axis
+var _spin_goal := Vector3.ZERO
+var _spin_timer := 0.0
 
 # Riding a moving platform or lift: the game moves the cells, this only moves the node along
 var carried := false
@@ -69,6 +89,8 @@ func _ready() -> void:
 	# Slightly smaller than the cells, plates and cubes end exactly at the cell faces
 	model.mesh = _half_mesh() if is_small() else _full_mesh()
 	global_transform = Transform3D(GridMath.basis_for_cells(cells), GridMath.cells_center(cells))
+	if use_texture and piece_texture != null:
+		_make_textured_materials()
 	set_highlighted(false)
 
 
@@ -84,14 +106,63 @@ func is_falling() -> bool:
 	return _anim == "fall" or _anim == "void" or _anim == "land"
 
 
+# Where the piece rests. A bump or a squash only leans it and brings it back, the camera follows
+# this instead so it doesn't shake along
+func rest_position() -> Vector3:
+	if _anim == "bump" or _anim == "squash":
+		return GridMath.cells_center(cells)
+	return global_position
+
+
 func is_transitioning() -> bool:
-	return _anim == "void" or _anim == "land"
+	return _anim == "void" or _anim == "land" or _anim == "launch" or _anim == "hop"
 
 
 func set_highlighted(on: bool) -> void:
-	model.material_override = active_material if on else idle_material
+	if _textured_active != null:
+		model.material_override = _textured_active if on else _textured_idle
+	else:
+		model.material_override = active_material if on else idle_material
 	_highlighted = on
 	_update_spill()
+
+
+# Without active_material the model uses the mesh's own material, so that one gets the texture
+func _make_textured_materials() -> void:
+	var active_base := active_material
+	if active_base == null:
+		active_base = model.mesh.surface_get_material(0) as StandardMaterial3D
+	_textured_active = _with_texture(active_base, Color.WHITE)
+	_textured_idle = _with_texture(idle_material, Color.WHITE.darkened(0.35))
+	_set_texture_offset(is_small())
+
+
+# Only the texture's own colors are used, the idle copy is just darker like the plain idle material.
+# Triplanar in the model's own space, so the texture rolls with the block instead of sliding over it.
+func _with_texture(base: StandardMaterial3D, tint: Color) -> StandardMaterial3D:
+	var m := base.duplicate() as StandardMaterial3D
+	m.albedo_texture = piece_texture
+	m.albedo_color = tint
+	# The glow keeps its strength but takes the texture's colors instead of the pink, and it is
+	# darker on the idle copy like before. Multiply, the default (add) would put a flat white
+	# glow on top and wash the texture out.
+	m.emission = tint
+	m.emission_texture = piece_texture
+	m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = false
+	m.uv1_scale = Vector3.ONE
+	return m
+
+
+# Faces end at +-0.48 around each cell center. The full block has its two cells at y = +-0.5,
+# so it needs no offset along y, the small cube is centered at 0 and needs the half offset.
+func _set_texture_offset(small: bool) -> void:
+	if _textured_active == null:
+		return
+	var offset := Vector3(0.5, 0.5 if small else 0.0, 0.5)
+	_textured_active.uv1_offset = offset
+	_textured_idle.uv1_offset = offset
 
 
 func set_light_scale(s: float) -> void:
@@ -111,8 +182,9 @@ func half_size() -> Vector3:
 # Model height along its long axis, 0.96 for a small cube and 1.96 for the full block
 func _set_model_height(h: float) -> void:
 	model.mesh = _full_mesh()
+	_set_texture_offset(false)
 	model.scale.y = h / model.mesh.get_aabb().size.y
-	
+
 
 # Rotates around pivot, then calls on_done
 func play_roll(pivot: Vector3, axis: Vector3, angle: float, duration: float, on_done: Callable) -> void:
@@ -148,6 +220,65 @@ func play_squash(anchor: Vector3, dir: Vector3, amount: float, duration: float) 
 func play_void(dir: Vector3, distance: float, duration: float, on_done: Callable) -> void:
 	_start("void", duration, on_done)
 	_to_pos = global_position + dir * distance
+
+
+# Sinks into a crouch along dir and springs back up fast, the face at anchor stays in place,
+# then calls on_done. Used right before the jump out of a beaten level.
+func play_crouch(anchor: Vector3, dir: Vector3, amount: float, duration: float, on_done: Callable) -> void:
+	_start("crouch", duration, on_done)
+	_pivot = anchor
+	_axis = dir
+	_angle = amount
+
+
+# Shoots off in direction dir, fast at first and slowing down toward the end like a thrown
+# object, turning to end_basis on the way, then calls on_done. The model stretches by
+# stretch as it takes off. Used to leave a beaten level.
+func play_launch(dir: Vector3, distance: float, duration: float, on_done: Callable, end_basis: Basis, stretch := 0.0) -> void:
+	_start("launch", duration, on_done)
+	_to_pos = global_position + dir * distance
+	_from_rot = global_transform.basis.get_rotation_quaternion()
+	_to_rot = end_basis.get_rotation_quaternion()
+	_stretch = stretch
+	_model_scale = model.scale
+
+
+# Jumps up along up and falls back onto the same spot like a thrown object: speed up at the
+# take off, constant gravity, back down after duration. Stretches by stretch as it takes off.
+# on_step gets the time since the take off every frame, then on_done is called. Used for the
+# hop from a beaten level onto the next one.
+# With turn_from and turn_to (parts of the hop, 0 to 1) the block turns to end_basis in that part
+# and the direction it is thrown in turns along, so it comes down on its new floor. The game
+# turns the view together with it while no level is on screen, so on screen it keeps its pose.
+func play_hop(up: Vector3, gravity: float, duration: float, on_done: Callable, stretch := 0.0,
+		on_step := Callable(), turn_from := 2.0, turn_to := 2.0, end_basis := Basis()) -> void:
+	_start("hop", duration, on_done)
+	_on_step = on_step
+	_axis = up.normalized()
+	_angle = gravity
+	_from_rot = global_transform.basis.get_rotation_quaternion()
+	_hop_turn = Vector2(turn_from, turn_to)
+	_to_rot = end_basis.get_rotation_quaternion() if turn_from <= 1.0 else _from_rot
+	_stretch = stretch
+	_model_scale = model.scale
+
+
+# Height of a hop with this gravity and duration after time, see play_hop
+static func hop_height(gravity: float, duration: float, time: float) -> float:
+	return gravity * 0.5 * time * (duration - time)
+
+
+# How fast and around which axis the block turns while it flies after the last level
+# (radians per second around each world axis), zero otherwise
+func spin_velocity() -> Vector3:
+	return _spin if _anim == "fly" else Vector3.ZERO
+
+
+# Flies on forever after the last level, tumbling slowly in random directions
+func play_fly() -> void:
+	_start("fly", 0.0, Callable())
+	_spin = Vector3.ZERO
+	_spin_timer = 0.0
 
 
 # Eases onto the spawn point. With grow a small cube stretches into the full block.
@@ -187,6 +318,7 @@ func _start(kind: String, duration: float, on_done: Callable) -> void:
 	_delay = 0.0
 	_from = global_transform
 	_on_done = on_done
+	_on_step = Callable()
 
 
 func _process(delta: float) -> void:
@@ -199,6 +331,9 @@ func _process(delta: float) -> void:
 		delta -= wait
 		if delta <= 0.0:
 			return
+	if _anim == "fly":
+		_tumble(delta)
+		return
 	_t = minf(_t + delta / _dur, 1.0)
 	match _anim:
 		"void", "land":
@@ -211,6 +346,24 @@ func _process(delta: float) -> void:
 				global_basis = Basis(_from_rot.slerp(_to_rot, w))
 				if _grow:
 					_set_model_height(lerpf(0.96, 1.96, w))
+		"launch":
+			global_position = _from.origin.lerp(_to_pos, 1.0 - (1.0 - _t) * (1.0 - _t))
+			# Starts turning a little after the take off, while the level is leaving the view
+			global_basis = Basis(_from_rot.slerp(_to_rot, smoothstep(0.1, 1.0, _t)))
+			var s := _stretch * sin(PI * clampf(_t / 0.45, 0.0, 1.0))
+			model.scale = _model_scale * Vector3(1.0 - s * 0.5, 1.0 + s, 1.0 - s * 0.5)
+		"hop":
+			var time := _t * _dur
+			var turn := _from_rot
+			if _hop_turn.x <= 1.0:
+				turn = _from_rot.slerp(_to_rot, smoothstep(_hop_turn.x, _hop_turn.y, _t))
+			global_basis = Basis(turn)
+			var up_now := Basis(turn * _from_rot.inverse()) * _axis
+			global_position = _from.origin + up_now * hop_height(_angle, _dur, time)
+			var s := _stretch * sin(PI * clampf(_t / 0.3, 0.0, 1.0))
+			model.scale = _model_scale * Vector3(1.0 - s * 0.5, 1.0 + s, 1.0 - s * 0.5)
+			if _on_step.is_valid():
+				_on_step.call(time)
 		"roll":
 			var e := _t * _t * (3.0 - 2.0 * _t) # ease in out
 			global_transform = _from.translated(-_pivot).rotated(_axis, _angle * e).translated(_pivot)
@@ -218,8 +371,8 @@ func _process(delta: float) -> void:
 			global_position = _from.origin.lerp(_to_pos, _t * _t)
 		"bump":
 			global_transform = _from.translated(-_pivot).rotated(_axis, _angle * _bump_profile(_t)).translated(_pivot)
-		"squash":
-			var amount := _bump_profile(_t)
+		"squash", "crouch":
+			var amount := _bump_profile(_t) if _anim == "squash" else _crouch_profile(_t)
 			# Shorter along the push direction, a little wider across it
 			var along := 1.0 - _angle * amount
 			var across := 1.0 + _angle * 0.5 * amount
@@ -233,8 +386,13 @@ func _process(delta: float) -> void:
 		if _anim == "roll":
 			_snap()
 			play_land_squash()
-		elif _anim == "bump" or _anim == "squash":
+		elif _anim == "bump" or _anim == "squash" or _anim == "crouch":
 			global_transform = _from
+		elif _anim == "launch":
+			model.scale = _model_scale
+		elif _anim == "hop":
+			model.scale = _model_scale
+			global_transform = Transform3D(Basis(_to_rot), _from.origin)
 		_done()
 
 
@@ -258,6 +416,30 @@ func _bump_profile(t: float) -> float:
 		return u * u
 	var v := (t - BUMP_HIT) / (1.0 - BUMP_HIT)
 	return (1.0 - v) * (1.0 - v)
+
+
+# Every few seconds a new random spin is picked, the current one eases toward it
+func _tumble(delta: float) -> void:
+	_spin_timer -= delta
+	if _spin_timer <= 0.0:
+		_spin_timer = randf_range(1.5, 3.5)
+		var axis := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0))
+		if axis.length() < 0.1:
+			axis = Vector3.UP
+		_spin_goal = axis.normalized() * randf_range(0.25, 0.6)
+	_spin = _spin.lerp(_spin_goal, 1.0 - exp(-0.8 * delta))
+	var speed := _spin.length()
+	if speed > 0.0001:
+		global_basis = (Basis(_spin / speed, speed * delta) * global_basis).orthonormalized()
+
+
+# 0 -> 1 -> 0: sinks into the crouch, slowing down at the bottom, then springs back up fast
+static func _crouch_profile(t: float) -> float:
+	if t < CROUCH_DOWN:
+		var u := t / CROUCH_DOWN
+		return 1.0 - (1.0 - u) * (1.0 - u)
+	var v := (t - CROUCH_DOWN) / (1.0 - CROUCH_DOWN)
+	return 1.0 - v * v
 
 
 # Removes float drift after a rotation

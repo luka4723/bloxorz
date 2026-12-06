@@ -53,6 +53,8 @@ func _on_level_pressed(i: int) -> void:
 	# Undo snapshots belong to the level that was played before
 	Game.undo_stack.clear()
 	Game.pending_restore = {}
+	# A new run starts, the end screen shows only the levels beaten from here on
+	RunStats.reset()
 	get_tree().change_scene_to_file(MAIN_SCENE)
 
 
