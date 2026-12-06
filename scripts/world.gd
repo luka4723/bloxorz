@@ -74,9 +74,11 @@ var _occupied := {}
 var _float_time := 0.0
 
 func _ready() -> void:
+	# The level's palette, unless it is still changing into it on the way from the last level
+	if not ColorFilter.is_fading():
+		ColorFilter.level_hue = hue_shift
 	# A skin with its own tiles replaces the tile library before the grids are read,
 	# so everything built from the library (bridges, movers) uses the skin too
-	ColorFilter.level_hue = hue_shift
 	var skin := Skins.current()
 	for node in find_children("*", "GridMap"):
 		if skin != null and skin.tiles != null:
