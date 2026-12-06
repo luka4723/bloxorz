@@ -9,9 +9,24 @@ const SAVE_PATH := "user://settings.cfg"
 var hue := 0.0:
 	set(v):
 		hue = v
-		$Rect.material.set_shader_parameter("hue_shift", v)
-		# Nothing to shift, skip the extra pass
-		$Rect.visible = v > 0.0 and v < 1.0
+		_apply()
+
+# The palette of the level being played (World.hue_shift), added to the player's choice.
+# 0 in the menus.
+var level_hue := 0.0:
+	set(v):
+		level_hue = v
+		_apply()
+
+
+func _apply() -> void:
+	var total := fposmod(hue + level_hue, 1.0)
+	 # Retro Mode has its own fixed look, without any palette
+	if Skins.retro:
+		total = 0.0
+	$Rect.material.set_shader_parameter("hue_shift", total)
+	# Nothing to shift, skip the extra pass
+	$Rect.visible = total > 0.001
 
 
 func _ready() -> void:
