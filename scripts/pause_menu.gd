@@ -9,6 +9,24 @@ extends CanvasLayer
 # (Retro Mode bought in the shop), the level is loaded again on resume.
 var _retro_loaded := false
 
+# The controls shown on the Options page, [key, action]
+const CONTROLS := [
+	["W / ↑", "Kotrljanje napred"],
+	["S / ↓", "Kotrljanje nazad"],
+	["A / ←", "Kotrljanje levo"],
+	["D / →", "Kotrljanje desno"],
+	["Q", "Rotacija kamere ulevo"],
+	["E", "Rotacija kamere udesno"],
+	["Space", "Prebacivanje na drugu kocku (kad je blok podeljen)"],
+	["Z", "Poništavanje poteza"],
+	["R", "Restart nivoa"],
+	["Esc", "Pauza"],
+]
+
+# The Options page, built in _build_options, shown instead of the menu
+var _options: VBoxContainer
+var _options_back: Button
+
 
 func _ready() -> void:
 	for b in $VBoxContainer.get_children():
@@ -24,6 +42,7 @@ func _ready() -> void:
 	# Under the open shop only the blurred game shows, not this menu
 	shop_panel.opened.connect(_show_menu.bind(false))
 	shop_panel.closed.connect(_show_menu.bind(true))
+	_build_options()
 	hide()
 
 
@@ -40,6 +59,7 @@ func toggle() -> void:
 		return
 	get_tree().paused = visible
 	if visible:
+		_show_options(false)
 		$VBoxContainer/ResumeButton.grab_focus()
 
 
@@ -81,6 +101,56 @@ func _on_main_menu_button_pressed() -> void:
 
 func _on_shop_button_pressed() -> void:
 	shop_panel.open()
+
+
+func _on_options_button_pressed() -> void:
+	_show_options(true)
+
+
+# The Options page: the controls in two columns and a Back button, centered like the menu,
+# in the same theme so it has the same font
+func _build_options() -> void:
+	_options = VBoxContainer.new()
+	_options.theme = $VBoxContainer.theme
+	_options.add_theme_constant_override("separation", 24)
+	_options.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_options.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_options.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var title := Label.new()
+	title.text = "Options"
+	title.add_theme_font_size_override("font_size", 40)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_options.add_child(title)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 48)
+	grid.add_theme_constant_override("v_separation", 10)
+	for row in [["Taster", "Akcija"]] + CONTROLS:
+		for text: String in row:
+			var l := Label.new()
+			l.text = text
+			l.add_theme_font_size_override("font_size", 22)
+			grid.add_child(l)
+	_options.add_child(grid)
+	_options_back = Button.new()
+	_options_back.text = "Back"
+	_options_back.custom_minimum_size = Vector2(220, 50)
+	_options_back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_options_back.pressed.connect(_show_options.bind(false))
+	_options_back.mouse_entered.connect(_options_back.grab_focus)
+	UiJuice.add(_options_back)
+	_options.add_child(_options_back)
+	_options.hide()
+	add_child(_options)
+
+
+func _show_options(on: bool) -> void:
+	_options.visible = on
+	$VBoxContainer.visible = not on
+	if on:
+		_options_back.grab_focus()
+	elif visible:
+		$VBoxContainer/OptionsButton.grab_focus()
 
 
 func _show_menu(on: bool) -> void:
