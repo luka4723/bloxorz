@@ -91,7 +91,12 @@ func _ready() -> void:
 	# Slightly smaller than the cells, plates and cubes end exactly at the cell faces
 	model.mesh = _half_mesh() if is_small() else _full_mesh()
 	global_transform = Transform3D(GridMath.basis_for_cells(cells), GridMath.cells_center(cells))
-	if use_texture and piece_texture != null:
+	# A skin with a block texture always draws it, even when use_texture is off (see GameSkin)
+	var skin := Skins.current()
+	if skin != null and skin.block_texture != null:
+		piece_texture = skin.block_texture
+		_make_textured_materials()
+	elif use_texture and piece_texture != null:
 		_make_textured_materials()
 	set_highlighted(false)
 

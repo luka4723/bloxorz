@@ -2,6 +2,8 @@ extends Control
 
 
 func _ready() -> void:
+	# No level here, only the player's own color choice
+	ColorFilter.level_hue = 0.0
 	for b in $VBoxContainer.get_children():
 		if b is Button:
 			b.mouse_entered.connect(b.grab_focus)

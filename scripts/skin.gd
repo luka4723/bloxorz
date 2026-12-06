@@ -11,3 +11,6 @@ extends Resource
 @export var block_mesh: Mesh
 # The small cube after a split, like assets/models/baked/player_half.res
 @export var half_block_mesh: Mesh
+# Drawn over the block like Piece.piece_texture, so the block keeps its model and gets
+# this texture (see Piece._make_textured_materials)
+@export var block_texture: Texture2D

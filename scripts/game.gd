@@ -599,6 +599,7 @@ func _launch(p: Piece) -> void:
 	if next_world != null:
 		next_gravity = World.start_gravity_of(next_world)
 		next_turns = next_world.start_view_turns
+		ColorFilter.fade_level_hue(next_world.hue_shift)
 	var load_next := func() -> void:
 		arrive_basis = p.global_basis
 		arriving = true
