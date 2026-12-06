@@ -28,9 +28,10 @@ func is_completed(i: int) -> bool:
 	return i in _completed
 
 
-# The first level, every completed level and the level after a completed one can be played
+# The first level, every completed level and the level after a completed one can be played.
+# Every level can be once All Levels is bought (see Shop).
 func is_unlocked(i: int) -> bool:
-	return i == 0 or is_completed(i) or is_completed(i - 1)
+	return i == 0 or is_completed(i) or is_completed(i - 1) or Shop.owns(Shop.ALL_LEVELS)
 
 
 # The first level that is not completed yet, count when all of them are

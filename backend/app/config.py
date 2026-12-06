@@ -12,6 +12,8 @@ MSU_MERCHANT = os.getenv("MSU_MERCHANT", "")
 MSU_MERCHANT_USER = os.getenv("MSU_MERCHANT_USER", "")
 MSU_MERCHANT_PASSWORD = os.getenv("MSU_MERCHANT_PASSWORD", "")
 MSU_SECRET_KEY = os.getenv("MSU_SECRET_KEY", "")
+# 1 = lazni MSU (app/mock_msu.py), za razvoj bez Payten kredencijala
+MSU_MOCK = os.getenv("MSU_MOCK", "") == "1"
 
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/")
 DB_PATH = BACKEND_DIR / os.getenv("DB_PATH", "payments.db")
