@@ -506,6 +506,11 @@ func on_landed(p: Piece) -> void:
 			return
 		if item == Tiles.PORTAL and teleport(p, k):
 			return
+	elif p.is_small():
+		# A small cube (half of a split block) goes through portals too
+		var k := GridMath.face_key(p.cells[0], p.gravity)
+		if world.item_at(k) == Tiles.PORTAL and teleport(p, k):
+			return
 
 	for k in world.resting_faces(p.cells, p.gravity):
 		var item := world.item_at(k)
@@ -535,9 +540,9 @@ func split(p: Piece, k: Vector3i) -> bool:
 	return true
 
 
-# Sends the full block standing on the portal at face k to the other portal of its group.
-# It sinks into this portal and comes up out of the other one standing on it, with the
-# gravity of that portal (so a portal on a wall sticks the block to the wall).
+# Sends the full block standing on the portal at face k, or a small cube resting on it, to the
+# other portal of its group. It sinks into this portal and comes up out of the other one
+# standing on it, with the gravity of that portal (so a portal on a wall sticks the block to the wall).
 # Coming out does not send it back, the block has to step off and on again.
 # False when the group has no working pair or the space over the other portal is taken.
 func teleport(p: Piece, k: Vector3i) -> bool:
@@ -551,7 +556,9 @@ func teleport(p: Piece, k: Vector3i) -> bool:
 	# cell (facing out of the cube) it stands outside it, like on a goal (see World._add_goal_lights)
 	var out := n if world.solid.has(c) else -n
 	var bottom := c + out if world.solid.has(c) else c
-	var cs: Array[Vector3i] = [bottom, bottom + out]
+	var cs: Array[Vector3i] = [bottom]
+	if not p.is_small():
+		cs.append(bottom + out)
 	if world.any_solid(cs) or world.plate_between(cs) or occupied_by_other(p, cs):
 		return false
 	world.play_portal(k)
@@ -562,6 +569,9 @@ func teleport(p: Piece, k: Vector3i) -> bool:
 		world.play_portal(to)
 		p.play_portal_out(PORTAL_OUT_TIME, PORTAL_PAUSE, func() -> void:
 			p.play_land_squash()
+			# A small cube that comes out next to the other half joins it like after a roll
+			if p.is_small():
+				try_merge(p)
 			refresh_world())
 	p.play_portal_in(PORTAL_IN_TIME, come_out)
 	return true
