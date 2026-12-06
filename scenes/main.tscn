@@ -14,13 +14,14 @@
 [ext_resource type="PackedScene" path="res://levels/level_06.tscn" id="9_lvl06"]
 [ext_resource type="PackedScene" path="res://levels/level_07.tscn" id="10_lvl07"]
 [ext_resource type="PackedScene" path="res://levels/level_08.tscn" id="11_lvl08"]
+[ext_resource type="PackedScene" path="res://levels/level_prazan.tscn" id="12_prazan"]
 
 [sub_resource type="QuadMesh" id="QuadMesh_outline"]
 size = Vector2(2, 2)
 
 [node name="Main" type="Node3D" unique_id=1771224444]
 script = ExtResource("1_jyhfs")
-levels = Array[PackedScene]([ExtResource("2_tbgi4"), ExtResource("5_lvl02"), ExtResource("6_lvl03"), ExtResource("7_lvl04"), ExtResource("8_lvl05"), ExtResource("9_lvl06"), ExtResource("10_lvl07"), ExtResource("11_lvl08")])
+levels = Array[PackedScene]([ExtResource("11_lvl08"), ExtResource("12_prazan"), ExtResource("5_lvl02"), ExtResource("9_lvl06"), ExtResource("6_lvl03"), ExtResource("7_lvl04"), ExtResource("10_lvl07")])
 
 [node name="Lighting" parent="." unique_id=157284918 instance=ExtResource("6_lighting")]
 
