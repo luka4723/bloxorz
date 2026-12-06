@@ -115,6 +115,10 @@ const MOVE_KEYS := {
 	"move_left": Vector2(-1, 0),
 }
 
+# Developer keys: N next level, C copy state, Ctrl+Z undo, 1 / 2 toggle the sticking rules.
+# Off in the game the players get, turn on while making levels
+const DEV_KEYS := false
+
 # Toggle the two sticking rules to compare how they feel
 @export var allow_wall_climb := true # rolling into a wall sticks the block to it
 @export var allow_edge_wrap := true  # rolling off an edge wraps onto the side face below
@@ -1071,18 +1075,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("restart"):
 		restart()
 		return
-	if event.is_action_pressed("next_level"):
-		# Skipping ahead is only for levels the player may already play (see Shop, All Levels),
-		# on a locked one the key does nothing
-		if SaveGame.is_unlocked((level_index + 1) % levels.size()):
-			next_level()
+	if DEV_KEYS and event.is_action_pressed("next_level"):
+		next_level()
 		return
-	if event.is_action_pressed("copy_state"):
+	if DEV_KEYS and event.is_action_pressed("copy_state"):
 		DisplayServer.clipboard_set(copy_text())
 		notice.emit("Stanje kopirano")
 		return
 	# Works during a fall too, so the move that dropped the block can be taken back
-	if event.is_action_pressed("undo"):
+	if DEV_KEYS and event.is_action_pressed("undo"):
 		undo()
 		return
 	if is_busy():
@@ -1128,10 +1129,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("turn_right"):
 		cam.turn(-1)
 		moved = false
-	elif event.is_action_pressed("toggle_wall_climb"):
+	elif DEV_KEYS and event.is_action_pressed("toggle_wall_climb"):
 		allow_wall_climb = not allow_wall_climb
 		log_action("zid:" + on_off(allow_wall_climb))
-	elif event.is_action_pressed("toggle_edge_wrap"):
+	elif DEV_KEYS and event.is_action_pressed("toggle_edge_wrap"):
 		allow_edge_wrap = not allow_edge_wrap
 		log_action("ivica:" + on_off(allow_edge_wrap))
 	else:
