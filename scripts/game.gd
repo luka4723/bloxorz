@@ -412,15 +412,10 @@ func start_fall(p: Piece) -> void:
 		return
 
 	# A lying block hanging half over a ledge first tips over it, then falls
-	if p.cells.size() == 2 and not world.supported(p.cells, p.gravity) and world.partly_supported(p.cells, p.gravity) and not GridMath.is_standing(p.cells, p.gravity):
-		var c: Vector3i = p.cells[0] if world.has_plate(p.cells[0], p.gravity) else p.cells[1]
-		var e := p.cells[0] + p.cells[1] - c - c # from the supported half to the hanging one
-		var pivot := Vector3(c) + Vector3(e) * 0.5 + Vector3(p.gravity) * 0.5
-		var axis := Vector3(-p.gravity).cross(Vector3(e))
-		var tipped := GridMath.rotate_cells(p.cells, pivot, axis, PI / 2)
-		if not world.plate_between(tipped) and not world.any_solid(tipped) and not occupied_by_other(p, tipped):
-			start_roll(p, pivot, axis, PI / 2, tipped, p.gravity, true)
-			return
+	if _can_tip(p, p.cells):
+		var tip := _tip(p, p.cells)
+		start_roll(p, tip[0], tip[1], PI / 2, tip[2], p.gravity, true)
+		return
 
 	var cs: Array[Vector3i] = p.cells.duplicate()
 	var steps := 0
@@ -430,7 +425,11 @@ func start_fall(p: Piece) -> void:
 			landed = true
 			break
 		if world.partly_supported(cs, p.gravity):
-			break # wedged on an edge with only partial support, counts as lost
+			# Only one half comes down on something: it lands there and then tips over
+			# the edge like a block rolled half over a ledge (the first case above).
+			# If it has no room to tip it is wedged, and counts as lost.
+			landed = steps > 0 and _can_tip(p, cs)
+			break
 		var next: Array[Vector3i] = []
 		for c in cs:
 			next.append(c + p.gravity)
@@ -451,8 +450,29 @@ func start_fall(p: Piece) -> void:
 
 	var done := func() -> void:
 		p.cells = cs
-		on_landed(p)
+		if world.supported(cs, p.gravity):
+			on_landed(p)
+		else:
+			start_fall(p) # came down with one half on an edge, tips over it
 	p.play_fall(GridMath.cells_center(cs), maxf(steps, 1) * FALL_STEP_TIME, done)
+
+
+# Lying with only one half on something, and room to tip over that edge
+func _can_tip(p: Piece, cs: Array[Vector3i]) -> bool:
+	if cs.size() != 2 or world.supported(cs, p.gravity) or not world.partly_supported(cs, p.gravity) \
+			or GridMath.is_standing(cs, p.gravity):
+		return false
+	var tipped: Array[Vector3i] = _tip(p, cs)[2]
+	return not world.plate_between(tipped) and not world.any_solid(tipped) and not occupied_by_other(p, tipped)
+
+
+# [pivot, axis, cells after] of tipping cells cs over the edge of the supported half
+func _tip(p: Piece, cs: Array[Vector3i]) -> Array:
+	var c: Vector3i = cs[0] if world.has_plate(cs[0], p.gravity) else cs[1]
+	var e := cs[0] + cs[1] - c - c # from the supported half to the hanging one
+	var pivot := Vector3(c) + Vector3(e) * 0.5 + Vector3(p.gravity) * 0.5
+	var axis := Vector3(-p.gravity).cross(Vector3(e))
+	return [pivot, axis, GridMath.rotate_cells(cs, pivot, axis, PI / 2)]
 
 
 # ---------------------------------------------------------------- rules
