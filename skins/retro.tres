@@ -1,9 +1,44 @@
 [gd_resource type="Resource" script_class="GameSkin" format=3 uid="uid://kvgfdgwdhl44"]
 
-[ext_resource type="Texture2D" uid="uid://cba2f4xqysmhn" path="res://assets/textures/piece_rust_verna.png" id="1_h0nxn"]
+[ext_resource type="Texture2D" uid="uid://corgxb6cvm3rn" path="res://assets/textures/piece_rust_mix.png" id="1_h0nxn"]
+[ext_resource type="Texture2D" uid="uid://ba8ibnjpnvoyf" path="res://assets/textures/retro/retro_background.png" id="1_i1v2p"]
 [ext_resource type="Script" uid="uid://0161apu61vtu" path="res://scripts/skin.gd" id="1_xuuqo"]
+[ext_resource type="Texture2D" uid="uid://72jbdctx8pll" path="res://assets/textures/retro/tile_bridge.png" id="2_774i6"]
+[ext_resource type="Texture2D" uid="uid://balh420v0croo" path="res://assets/textures/retro/tile_cube.png" id="3_1g3su"]
+[ext_resource type="Texture2D" uid="uid://s3oebhe8g57d" path="res://assets/textures/retro/tile_floor.png" id="3_wj4hi"]
+[ext_resource type="Texture2D" uid="uid://431qffke12as" path="res://assets/textures/retro/tile_fragile.png" id="4_cih15"]
+[ext_resource type="Texture2D" uid="uid://bpow33xu80xys" path="res://assets/textures/retro/tile_goal_rim.png" id="5_0xr2j"]
+[ext_resource type="Texture2D" uid="uid://dnly1i0kyc4kc" path="res://assets/textures/retro/tile_switch_heavy.png" id="6_26u8t"]
+[ext_resource type="Texture2D" uid="uid://cxdbq3k5qhpq0" path="res://assets/textures/retro/tile_switch_signal.png" id="8_1g3su"]
+[ext_resource type="Texture2D" uid="uid://by3dvgpg4qkgb" path="res://assets/textures/retro/tile_lift_base.png" id="8_g7frk"]
+[ext_resource type="Texture2D" uid="uid://d3t8ul7rras4w" path="res://assets/textures/retro/tile_switch_soft.png" id="9_g7frk"]
+[ext_resource type="Texture2D" uid="uid://cfdu8aa26tfrj" path="res://assets/textures/retro/tile_moving.png" id="9_i1v2p"]
+[ext_resource type="Texture2D" uid="uid://cea4tguxgiord" path="res://assets/textures/retro/tile_lift_pillar.png" id="9_yxams"]
+[ext_resource type="Texture2D" uid="uid://b1x6pdn46one1" path="res://assets/textures/retro/tile_switch_split.png" id="10_i1v2p"]
+[ext_resource type="Texture2D" uid="uid://dmghukdf84ufb" path="res://assets/textures/retro/tile_portal.png" id="10_yxams"]
+[ext_resource type="Texture2D" uid="uid://3ahiedn6mnkd" path="res://assets/textures/retro/tile_start.png" id="11_yxams"]
+[ext_resource type="Texture2D" uid="uid://dt4qvcyj543cr" path="res://assets/textures/retro/tile_split_target.png" id="15_2rat6"]
 
 [resource]
 script = ExtResource("1_xuuqo")
 block_texture = ExtResource("1_h0nxn")
+background = ExtResource("1_i1v2p")
+use_outline_color = true
+outline_color = Color(0.15358579, 0.15358648, 0.16684139, 1)
+block_texture_scale = 0.5
+floor_texture = ExtResource("3_wj4hi")
+start_texture = ExtResource("11_yxams")
+goal_texture = ExtResource("5_0xr2j")
+fragile_texture = ExtResource("4_cih15")
+bridge_texture = ExtResource("2_774i6")
+soft_switch_texture = ExtResource("9_g7frk")
+heavy_switch_texture = ExtResource("6_26u8t")
+signal_switch_texture = ExtResource("8_1g3su")
+split_switch_texture = ExtResource("10_i1v2p")
+cube_texture = ExtResource("3_1g3su")
+moving_texture = ExtResource("9_i1v2p")
+lift_base_texture = ExtResource("8_g7frk")
+portal_texture = ExtResource("10_yxams")
+split_target_texture = ExtResource("15_2rat6")
+lift_pillar_texture = ExtResource("9_yxams")
 metadata/_custom_type_script = "uid://0161apu61vtu"

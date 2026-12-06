@@ -9,6 +9,8 @@ const RETRO: GameSkin = preload("res://skins/retro.tres")
 
 var retro := false
 
+# Sent when the skin is switched, for what stays between scenes (the background)
+signal changed
 
 func _ready() -> void:
 	var cfg := ConfigFile.new()
@@ -22,6 +24,7 @@ func set_retro(on: bool) -> void:
 	cfg.load(SAVE_PATH)
 	cfg.set_value("skin", "retro", on)
 	cfg.save(SAVE_PATH)
+	changed.emit()
 
 
 # The skin in use, null for the default look
