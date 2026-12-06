@@ -15,7 +15,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, -0.5, -0.5)
 mesh_library = ExtResource("2_tiles")
 cell_size = Vector3(1, 1, 1)
 data = {
-"cells": PackedInt32Array(131075, 1, 2)
+"cells": PackedInt32Array(131091, 1, 1441809, 131075, 1, 2)
 }
 metadata/_editor_floor_ = Vector3(0, 2, 0)
 
@@ -24,8 +24,32 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, -0.5, -0.5)
 mesh_library = ExtResource("2_tiles")
 cell_size = Vector3(1, 1, 1)
 data = {
-"cells": PackedInt32Array(3, 1, 3, 4, 1, 3, 3, 2, 3, 4, 2, 3, 4, 3, 3, 3, 3, 3, 65539, 3, 3, 65540, 3, 3, 65540, 2, 3, 65539, 2, 3, 65540, 1, 3, 131077, 1, 0, 131078, 1, 9, 131079, 1, 9, 131080, 1, 0, 65545, 1, 3, 65546, 1, 3, 65545, 2, 3, 65546, 2, 3, 10, 1, 524302, 10, 2, 3, -65532, 2, 131079, 65539, 1, 3)
+"cells": PackedInt32Array(3, 1, 3, 4, 1, 3, 3, 2, 3, 4, 2, 3, 4, 3, 3, 3, 3, 3, 65539, 3, 3, 65540, 3, 3, 65540, 2, 3, 65539, 2, 3, 65540, 1, 3, 131077, 1, 0, 131078, 1, 9, 131079, 1, 9, -65532, 2, 131079, 65539, 1, 3)
 }
 script = ExtResource("3_link")
 fold_bridges = true
-metadata/_editor_floor_ = Vector3(0, 1, 0)
+metadata/_editor_floor_ = Vector3(0, 2, 0)
+
+[node name="levi" type="GridMap" parent="." unique_id=1791721584]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, -0.5, -0.5)
+mesh_library = ExtResource("2_tiles")
+cell_size = Vector3(1, 1, 1)
+data = {
+"cells": PackedInt32Array(131091, 1, 1441809, -327668, 3, 851971, -327668, 4, 589827, -327667, 5, 589827, -327668, 5, 589827, -327666, 5, 589827, -327666, 3, 589827, -327666, 4, 589827, -393202, 3, 589827, -393203, 5, 589827, -393204, 5, 655363, -327666, 2, 1048579, -327667, 2, 1048579, -327668, 2, 1048579, -393203, 4, 983043, -327667, 4, 983043, -393204, 3, 1310723, -393204, 4, 1310723, -393204, 2, 1310723, -393203, 2, 1310723, -393202, 2, 1310723, -393202, 4, 327683, -393202, 5, 327683, -327667, 3, 1441795, -393203, 3, 1441795, -393196, 6, 1507342)
+}
+metadata/_editor_floor_ = Vector3(0, 2, 0)
+
+[node name="desni" type="GridMap" parent="." unique_id=1015006360]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, -0.5, -0.5)
+mesh_library = ExtResource("2_tiles")
+cell_size = Vector3(1, 1, 1)
+data = {
+"cells": PackedInt32Array(131081, 1, 655360, 131082, 1, 655360, 131083, 1, 655376, 131080, 1, 0, 131089, 1, 17)
+}
+metadata/_editor_floor_ = Vector3(0, 2, 0)
+
+[node name="GridMap" type="GridMap" parent="." unique_id=1670143295]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, -0.5, -0.5)
+mesh_library = ExtResource("2_tiles")
+cell_size = Vector3(1, 1, 1)
+metadata/_editor_floor_ = Vector3(0, 2, 0)

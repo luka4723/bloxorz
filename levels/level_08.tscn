@@ -1,4 +1,4 @@
-[gd_scene format=3 uid="uid://dm3bg7ngohfps"]
+[gd_scene format=3 uid="uid://jx8trbgx4ncy"]
 
 [ext_resource type="Script" uid="uid://bauvk1hn5f7t1" path="res://scripts/world.gd" id="1_world"]
 [ext_resource type="MeshLibrary" uid="uid://cbg4mpb0pnmg7" path="res://levels/tiles.tres" id="2_tiles"]

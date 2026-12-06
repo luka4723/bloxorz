@@ -21,8 +21,8 @@ const TURN_TIME := 3.5
 @export_range(0.0, 1.0) var min_visible := 0.5
 
 # Shake: the picture moves by a random bit for a moment (see shake)
-const SHAKE_MAX := 0.23   # largest move in world units, at full strength
-const SHAKE_DECAY := 3.0  # strength lost per second
+const SHAKE_MAX := 0.55   # largest move in world units, at full strength
+const SHAKE_DECAY := 2.2  # strength lost per second
 var _shake := 0.0
 
 var target: Piece

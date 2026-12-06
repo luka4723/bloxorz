@@ -9,11 +9,16 @@ const RETRO: GameSkin = preload("res://skins/retro.tres")
 
 var retro := false
 
+# Sent when the skin is switched, for what stays between scenes (the background)
+signal changed
 
 func _ready() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SAVE_PATH)
 	retro = cfg.get_value("skin", "retro", false)
+	# Buying Retro Mode (or learning from the server that it is owned) changes current()
+	# without set_retro, so the background has to hear about it too
+	Shop.owned_changed.connect(changed.emit)
 
 
 func set_retro(on: bool) -> void:
@@ -22,6 +27,7 @@ func set_retro(on: bool) -> void:
 	cfg.load(SAVE_PATH)
 	cfg.set_value("skin", "retro", on)
 	cfg.save(SAVE_PATH)
+	changed.emit()
 
 
 # Retro Mode is paid (see Shop): the choice counts only once it is bought
